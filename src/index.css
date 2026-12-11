@@ -1,0 +1,89 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Barlow Condensed', sans-serif;
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+    --pulse-red: #C91F46;
+    --carbon-black: #101722;
+    --graphite: #1B2736;
+    --ice-white: #F5F7FA;
+    --support-grey: #B5C1D0;
+    --volt-lime: #C4F451;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* GYMAIQ Light Mode: Ice Steel (#F1F4F8) + White Surfaces (#FFFFFF) */
+.bg-sport-texture {
+  background-color: #F1F4F8;
+  background-image:
+    radial-gradient(circle at 10% 4%, rgba(201, 31, 70, 0.04) 0%, transparent 38%),
+    radial-gradient(circle at 90% 10%, rgba(20, 33, 49, 0.03) 0%, transparent 35%);
+  background-attachment: fixed;
+}
+
+/* GYMAIQ Dark Mode: Crimson Steel (#101722) + Raised Steel Surfaces (#1B2736) */
+.dark .bg-sport-texture {
+  background-color: #101722;
+  background-image:
+    radial-gradient(circle at 12% 4%, rgba(201, 31, 70, 0.11) 0%, transparent 40%),
+    radial-gradient(circle at 88% 12%, rgba(27, 39, 54, 0.45) 0%, transparent 36%);
+  background-attachment: fixed;
+}
+
+/* Subtle athletic speed-track lines for hero frame */
+.bg-hero-track {
+  background-image:
+    repeating-linear-gradient(
+      -34deg,
+      rgba(245, 247, 250, 0.025) 0px,
+      rgba(245, 247, 250, 0.025) 1.5px,
+      transparent 1.5px,
+      transparent 18px
+    );
+}
+
+/* Safe area padding for iOS/Android standalone PWA bottom bar */
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 0.5rem);
+}
+
+/* Minimal thin scrollbars */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(181, 193, 208, 0.32);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #C91F46;
+}

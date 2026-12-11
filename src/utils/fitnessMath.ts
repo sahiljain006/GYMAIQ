@@ -1,0 +1,942 @@
+import { EXERCISES, MUSCLE_METADATA } from '../data/exercises';
+import { FOOD_DATABASE } from '../data/indianFoods';
+import {
+  CoachMessage,
+  DifficultyLevel,
+  Exercise,
+  FitnessGoal,
+  MuscleId,
+  MuscleRegion,
+  SmartProgressionHint,
+  UserProfile,
+  WorkoutLog,
+  WorkoutPlan,
+  WorkoutPlanDay,
+  WorkoutSessionExercise,
+} from '../types/gym';
+
+export const ELEVEN_MUSCLE_REGIONS: MuscleRegion[] = [
+  'Chest',
+  'Back',
+  'Shoulders',
+  'Biceps',
+  'Triceps',
+  'Forearms & Grip',
+  'Abs & Core',
+  'Glutes',
+  'Quads',
+  'Hamstrings',
+  'Calves',
+];
+
+export function formatExercisePrescription(
+  ex: Pick<Exercise, 'defaultReps' | 'defaultSets' | 'isHoldExercise'> | { reps: number; sets: number; isHoldExercise?: boolean }
+): string {
+  const sets = 'defaultSets' in ex ? ex.defaultSets : ex.sets;
+  const reps = 'defaultReps' in ex ? ex.defaultReps : ex.reps;
+  if (ex.isHoldExercise) {
+    return `${sets} sets × ${reps} sec hold`;
+  }
+  return `${sets} sets × ${reps} reps`;
+}
+
+export function estimateSetDurationSeconds(
+  ex: Pick<Exercise, 'defaultReps' | 'isHoldExercise'> | { reps: number; isHoldExercise?: boolean }
+): number {
+  const reps = 'defaultReps' in ex ? ex.defaultReps : ex.reps;
+  if (ex.isHoldExercise) {
+    return Math.max(15, reps);
+  }
+  return Math.max(25, Math.min(60, Math.round(reps * 3)));
+}
+
+export function getExerciseMuscleRegions(ex: Exercise): MuscleRegion[] {
+  const regions = new Set<MuscleRegion>();
+  const all = [ex.targetMuscle, ...(ex.secondaryMuscles || [])];
+  for (const m of all) {
+    if (m === 'chest' || m === 'upper_chest' || m === 'lower_chest') regions.add('Chest');
+    else if (m === 'lats' || m === 'upper_back' || m === 'traps' || m === 'lower_back') regions.add('Back');
+    else if (m === 'shoulders' || m === 'front_deltoids' || m === 'side_deltoids' || m === 'rear_deltoids') regions.add('Shoulders');
+    else if (m === 'biceps') regions.add('Biceps');
+    else if (m === 'triceps') regions.add('Triceps');
+    else if (m === 'forearms') regions.add('Forearms & Grip');
+    else if (m === 'abs' || m === 'obliques') regions.add('Abs & Core');
+    else if (m === 'glutes') regions.add('Glutes');
+    else if (m === 'quadriceps') regions.add('Quads');
+    else if (m === 'hamstrings') regions.add('Hamstrings');
+    else if (m === 'calves') regions.add('Calves');
+  }
+  return Array.from(regions);
+}
+
+export function matchesMuscleRegion(ex: Exercise, region: MuscleRegion | 'All'): boolean {
+  if (region === 'All') return true;
+  // Primary match takes priority, and also includes exercises whose targetMuscle belongs to the region
+  const primaryMatch = getExerciseMuscleRegions({ ...ex, secondaryMuscles: [] }).includes(region);
+  if (primaryMatch) return true;
+  if (region === 'Forearms & Grip' && ex.targetMuscle === 'forearms') return true;
+  return getExerciseMuscleRegions(ex).includes(region);
+}
+
+export interface MacroTargets {
+  calories: number;
+  proteinG: number;
+  carbsG: number;
+  fatsG: number;
+  waterMl: number;
+}
+
+const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+export function getTodayDateStr(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function getDateStrOffset(daysAgo: number): string {
+  const d = new Date(Date.now() - daysAgo * 86400000);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function calculateNutritionTargets(profile: UserProfile): MacroTargets {
+  const weightKg = profile.weightKg || 72;
+  const heightCm = profile.heightCm || 174;
+  const age = profile.age || 26;
+  const isFemale = profile.gender?.toLowerCase() === 'female';
+
+  const bmr = 10 * weightKg + 6.25 * heightCm - 5 * age + (isFemale ? -161 : 5);
+  const days = profile.daysPerWeek || 4;
+  const activityMultiplier = days <= 2 ? 1.35 : days <= 4 ? 1.5 : 1.65;
+  const tdee = Math.round(bmr * activityMultiplier);
+
+  let calories = tdee;
+  if (profile.primaryGoal === 'Lose body fat') calories = Math.max(1400, tdee - 400);
+  else if (profile.primaryGoal === 'Build muscle' || profile.primaryGoal === 'Gain healthy weight')
+    calories = tdee + 250;
+
+  const proteinFactor =
+    profile.primaryGoal === 'Build muscle' ||
+    profile.primaryGoal === 'Lose body fat' ||
+    profile.primaryGoal === 'Build strength'
+      ? 1.8
+      : 1.5;
+
+  const proteinG = Math.round(weightKg * proteinFactor);
+  const fatsG = Math.round((calories * 0.27) / 9);
+  const remainingKcal = Math.max(200, calories - proteinG * 4 - fatsG * 9);
+  const carbsG = Math.round(remainingKcal / 4);
+  const waterMl = Math.round(weightKg * 38);
+
+  return { calories, proteinG, carbsG, fatsG, waterMl };
+}
+
+export type MuscleRecoveryStatus =
+  | 'Ready to train'
+  | 'Recently trained'
+  | 'Recovering'
+  | 'Needs attention';
+
+export interface MuscleRecoveryEntry {
+  muscleId: MuscleId;
+  name: string;
+  status: MuscleRecoveryStatus;
+  readinessPct: number;
+  hoursSinceTrained: number | null;
+  sorenessLevel: number;
+}
+
+export function hasCompleteMacroProfile(profile: UserProfile): boolean {
+  return Boolean(
+    profile?.weightKg &&
+      profile.weightKg > 25 &&
+      profile?.heightCm &&
+      profile.heightCm > 90 &&
+      profile?.age &&
+      profile.age > 12
+  );
+}
+
+export interface DailyFuelSuggestion {
+  hasMacroTargets: boolean;
+  targets: MacroTargets | null;
+  mealName: string;
+  servingLabel: string;
+  proteinG: number;
+  calories: number;
+  dietNote: string;
+  limitOrSwapTip: string;
+}
+
+export function getDailyFuelSuggestion(profile: UserProfile): DailyFuelSuggestion {
+  const hasMacros = hasCompleteMacroProfile(profile);
+  const targets = hasMacros ? calculateNutritionTargets(profile) : null;
+  const diet = (profile?.dietaryPreference || 'Balanced').toLowerCase();
+  const allergiesRaw = (profile?.allergies || '').toLowerCase();
+  const allergyTokens = allergiesRaw
+    .split(/[,;/]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const isVeg = diet.includes('veg') && !diet.includes('non');
+  const isEgg = diet.includes('egg');
+
+  const safeFoods = FOOD_DATABASE.filter((f) => {
+    if (isVeg && f.dietType !== 'Vegetarian') return false;
+    if (isEgg && f.dietType === 'Non-Vegetarian') return false;
+    const itemAllergens = (f.allergens || []).map((a) => a.toLowerCase());
+    const nameLower = f.name.toLowerCase();
+    for (const token of allergyTokens) {
+      if (token.length < 2) continue;
+      if (itemAllergens.some((a) => a.includes(token) || token.includes(a)) || nameLower.includes(token)) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  // Prioritize Rajma Rice with Curd for veg when not allergic to dairy, else balanced safe option
+  const preferred =
+    safeFoods.find((f) => f.id === 'rajma-rice-curd') ||
+    safeFoods.find((f) => f.id === 'chana-pulao') ||
+    safeFoods.find((f) => f.id === 'chicken-breast') ||
+    safeFoods[0] ||
+    FOOD_DATABASE[1];
+
+  const hasDairyAllergy = allergyTokens.some((t) => ['dairy', 'milk', 'lactose', 'curd', 'paneer'].includes(t));
+  const limitOrSwapTip = hasDairyAllergy
+    ? 'Swap tip: pair dal or rajma with lemon juice and rice instead of curd for dairy-free protein.'
+    : diet.includes('lose') || profile?.primaryGoal === 'Lose body fat'
+      ? 'Limit added ghee/oil to 1 tsp and fill half your plate with high-fiber vegetables.'
+      : 'Limit sugary drinks and fried snacks; swap biscuits for roasted chana, curd, or a banana.';
+
+  return {
+    hasMacroTargets: hasMacros,
+    targets,
+    mealName: preferred.name,
+    servingLabel: preferred.servingSize,
+    proteinG: Math.round(preferred.proteinG),
+    calories: Math.round(preferred.calories),
+    dietNote: preferred.notes,
+    limitOrSwapTip,
+  };
+}
+
+export interface RecentlyTrainedMuscleSummary {
+  muscleId: MuscleId;
+  name: string;
+  dateStr: string;
+  sessionsCount: number;
+}
+
+export function computeRecentlyTrainedMuscles(workouts: WorkoutLog[] = []): RecentlyTrainedMuscleSummary[] {
+  const safeWorkouts = Array.isArray(workouts) ? workouts : [];
+  if (safeWorkouts.length === 0) return [];
+  const map = new Map<MuscleId, { dateStr: string; count: number }>();
+  for (const w of safeWorkouts) {
+    for (const rawM of Array.isArray(w?.targetMuscles) ? w.targetMuscles : []) {
+      const mId = String(rawM).replace(/\s+/g, '_') as MuscleId;
+      if (!MUSCLE_METADATA[mId]) continue;
+      const existing = map.get(mId);
+      if (!existing) {
+        map.set(mId, { dateStr: w.dateStr || getTodayDateStr(), count: 1 });
+      } else {
+        existing.count += 1;
+        if (w.dateStr && w.dateStr > existing.dateStr) existing.dateStr = w.dateStr;
+      }
+    }
+  }
+  return Array.from(map.entries())
+    .map(([muscleId, info]) => ({
+      muscleId,
+      name: MUSCLE_METADATA[muscleId]?.name || muscleId.replace(/_/g, ' '),
+      dateStr: info.dateStr,
+      sessionsCount: info.count,
+    }))
+    .sort((a, b) => (b.dateStr > a.dateStr ? 1 : -1))
+    .slice(0, 6);
+}
+
+export function computeStreakDays(workouts: WorkoutLog[] = []): number {
+  const safeWorkouts = Array.isArray(workouts) ? workouts : [];
+  const uniqueDates = new Set(safeWorkouts.map((w) => w.dateStr).filter(Boolean));
+  if (uniqueDates.size === 0) return 0;
+
+  let streak = 0;
+  let offset = 0;
+  const today = getTodayDateStr();
+  const yesterday = getDateStrOffset(1);
+  if (!uniqueDates.has(today) && uniqueDates.has(yesterday)) {
+    offset = 1;
+  }
+  while (uniqueDates.has(getDateStrOffset(offset))) {
+    streak += 1;
+    offset += 1;
+  }
+  return streak;
+}
+
+export function isZeroEquipmentExercise(ex: Exercise): boolean {
+  return ex.equipment.some((e) => e === 'Bodyweight' || e === 'No equipment');
+}
+
+export function matchesEquipmentRequirements(
+  ex: Exercise,
+  selectedEquipment: string[],
+  location: 'Gym' | 'Home'
+): boolean {
+  if (ex.animationKey === 'idle') return false;
+  if (location === 'Home') {
+    if (ex.location === 'Gym') return false;
+    return isZeroEquipmentExercise(ex);
+  }
+  // Gym mode: empty selection means "All equipment"
+  const safeSelected = (Array.isArray(selectedEquipment) ? selectedEquipment : []).filter(
+    (s) => s && s !== 'All equipment'
+  );
+  if (safeSelected.length === 0) return true;
+  const eqSet = new Set(safeSelected);
+  if (isZeroEquipmentExercise(ex)) return true;
+  // Require ALL non-trivial equipment items listed on the exercise to be available
+  return ex.equipment.every((reqItem) => eqSet.has(reqItem) || reqItem === 'Bodyweight' || reqItem === 'No equipment');
+}
+
+export function computeMuscleRecovery(
+  workouts: WorkoutLog[] = [],
+  sorenessMap: Record<string, number> = {}
+): MuscleRecoveryEntry[] {
+  const safeWorkouts = Array.isArray(workouts) ? workouts : [];
+  const safeSoreness = sorenessMap && typeof sorenessMap === 'object' ? sorenessMap : {};
+  const now = Date.now();
+  const lastTrainedMs: Partial<Record<MuscleId, number>> = {};
+
+  for (const w of safeWorkouts) {
+    const ts = w?.dateStr ? new Date(w.dateStr).getTime() : now - 48 * 3600 * 1000;
+    const validTs = Number.isNaN(ts) ? now - 48 * 3600 * 1000 : ts;
+    for (const m of Array.isArray(w?.targetMuscles) ? w.targetMuscles : []) {
+      const key = String(m).replace(/\s+/g, '_') as MuscleId;
+      if (!lastTrainedMs[key] || validTs > (lastTrainedMs[key] || 0)) {
+        lastTrainedMs[key] = validTs;
+      }
+    }
+  }
+
+  return (Object.keys(MUSCLE_METADATA) as MuscleId[]).map((muscleId) => {
+    const soreness = safeSoreness[muscleId] ?? 0;
+    const lastMs = lastTrainedMs[muscleId];
+    const hours = lastMs ? Math.max(0, Math.round((now - lastMs) / 3600000)) : null;
+
+    let status: MuscleRecoveryStatus = 'Ready to train';
+    let readinessPct = 95;
+    if (soreness >= 2 || (hours !== null && hours < 24)) {
+      status = 'Recovering';
+      readinessPct = soreness >= 3 ? 35 : 55;
+    } else if (soreness === 1 || (hours !== null && hours < 48)) {
+      status = 'Recently trained';
+      readinessPct = 76;
+    } else if (hours === null || hours > 168) {
+      status = 'Needs attention';
+      readinessPct = 100;
+    }
+
+    return {
+      muscleId,
+      name: MUSCLE_METADATA[muscleId].name,
+      status,
+      readinessPct,
+      hoursSinceTrained: hours,
+      sorenessLevel: soreness,
+    };
+  });
+}
+
+export function estimateWorkoutDurationMinutes(exercises: Array<{ sets?: number; restSeconds?: number }>): number {
+  const safeList = Array.isArray(exercises) ? exercises : [];
+  if (safeList.length === 0) return 10;
+  const totalSec = safeList.reduce((sum, ex, idx) => {
+    const sets = ex?.sets || 3;
+    const rest = ex?.restSeconds || 45;
+    const workPerSetSec = 38;
+    const restCount = Math.max(0, sets - 1);
+    const transitionSec = idx > 0 ? 45 : 0;
+    return sum + sets * workPerSetSec + restCount * rest + transitionSec;
+  }, 60); // 60s light prep
+  return Math.max(8, Math.min(90, Math.round(totalSec / 60)));
+}
+
+export function filterExercisesByContext(params: {
+  parts?: string[];
+  region?: MuscleRegion | 'All';
+  location: 'Gym' | 'Home';
+  equipment: string[];
+  experience: DifficultyLevel;
+}): Exercise[] {
+  const { parts, region, location, equipment, experience } = params;
+
+  return EXERCISES.filter((ex) => {
+    if (ex.animationKey === 'idle') return false;
+    if (parts && parts.length > 0 && !parts.includes(ex.bodyPart)) return false;
+    if (region && region !== 'All' && !matchesMuscleRegion(ex, region)) return false;
+    if (experience === 'Beginner' && ex.difficulty === 'Advanced') return false;
+    return matchesEquipmentRequirements(ex, equipment, location);
+  });
+}
+
+export function generateSmartDailyWorkout(
+  profile: UserProfile,
+  workouts: WorkoutLog[] = []
+): {
+  title: string;
+  focusLabel: string;
+  estimatedMinutes: number;
+  estimatedCalories: number;
+  exercises: WorkoutSessionExercise[];
+} {
+  const recovery = computeMuscleRecovery(workouts, profile?.sorenessMap);
+  const readySet = new Set(
+    recovery
+      .filter((r) => r.status === 'Ready to train' || r.status === 'Needs attention')
+      .map((r) => r.muscleId)
+  );
+
+  const pushReady = ['chest', 'upper_chest', 'front_deltoids', 'triceps'].filter((m) =>
+    readySet.has(m as MuscleId)
+  ).length;
+  const pullReady = ['lats', 'upper_back', 'biceps', 'rear_deltoids'].filter((m) =>
+    readySet.has(m as MuscleId)
+  ).length;
+  const legsReady = ['quadriceps', 'hamstrings', 'glutes', 'calves'].filter((m) =>
+    readySet.has(m as MuscleId)
+  ).length;
+
+  let focusBodyParts: string[] = ['Chest', 'Shoulders', 'Arms'];
+  let title = 'Upper Push Strength';
+  let focusLabel = 'Chest, Shoulders & Triceps';
+
+  if (legsReady >= pushReady && legsReady >= pullReady) {
+    focusBodyParts = ['Legs', 'Glutes', 'Calves', 'Abs'];
+    title = 'Lower Power & Core';
+    focusLabel = 'Quads, Hamstrings, Glutes & Abs';
+  } else if (pullReady > pushReady) {
+    focusBodyParts = ['Back', 'Arms', 'Abs'];
+    title = 'Upper Pull & Arms';
+    focusLabel = 'Lats, Upper Back, Biceps & Core';
+  }
+
+  const location: 'Gym' | 'Home' = profile?.trainingLocation === 'Home' ? 'Home' : 'Gym';
+  const countTarget =
+    (profile?.sessionDurationMin || 45) <= 25 ? 3 : (profile?.sessionDurationMin || 45) <= 40 ? 4 : 5;
+
+  const candidates = filterExercisesByContext({
+    parts: focusBodyParts,
+    location,
+    equipment: Array.isArray(profile?.equipment) ? profile.equipment : ['Bodyweight'],
+    experience: profile?.experienceLevel || 'Intermediate',
+  });
+
+  const fallbackPool =
+    candidates.length >= countTarget
+      ? candidates
+      : filterExercisesByContext({
+          location,
+          equipment: Array.isArray(profile?.equipment) ? profile.equipment : ['Bodyweight'],
+          experience: profile?.experienceLevel || 'Intermediate',
+        });
+
+  const selected = (fallbackPool.length > 0 ? fallbackPool : EXERCISES).slice(0, countTarget);
+
+  const exercises: WorkoutSessionExercise[] = selected.map((ex) => ({
+    exerciseId: ex.id,
+    name: ex.name,
+    sets: ex.defaultSets,
+    reps: ex.defaultReps,
+    restSeconds: ex.restSeconds,
+    completedSets: 0,
+    weightKg: ex.equipment.some((eq) => eq === 'Bodyweight' || eq === 'No equipment') ? 0 : 12,
+    targetMuscle: ex.targetMuscle,
+  }));
+
+  const duration = Math.min(profile?.sessionDurationMin || 45, estimateWorkoutDurationMinutes(exercises));
+  const weightKg = profile?.weightKg || 72;
+  const avgMet = selected.reduce((acc, e) => acc + e.metValue, 0) / Math.max(1, selected.length);
+  const estimatedCalories = Math.round(((avgMet * 3.5 * weightKg) / 200) * duration);
+
+  return {
+    title,
+    focusLabel,
+    estimatedMinutes: duration,
+    estimatedCalories,
+    exercises,
+  };
+}
+
+export function generateWeeklySchedule(
+  profile: UserProfile
+): Omit<WorkoutPlan, 'userId' | 'createdAt' | 'updatedAt'> {
+  return buildGoalWorkoutPlan({
+    goal: profile?.primaryGoal || 'Build muscle',
+    location: profile?.trainingLocation === 'Home' ? 'Home' : 'Gym',
+    equipment: Array.isArray(profile?.equipment) ? profile.equipment : ['Bodyweight'],
+    daysPerWeek: profile?.daysPerWeek || 4,
+    durationMin: profile?.sessionDurationMin || 40,
+    experienceLevel: profile?.experienceLevel || 'Intermediate',
+  });
+}
+
+export function buildGoalWorkoutPlan(params: {
+  goal: FitnessGoal;
+  location: 'Gym' | 'Home';
+  equipment: string[];
+  daysPerWeek: number;
+  durationMin: number;
+  experienceLevel: DifficultyLevel;
+}): Omit<WorkoutPlan, 'userId' | 'createdAt' | 'updatedAt'> {
+  const daysPerWeek = Math.max(2, Math.min(6, params.daysPerWeek || 4));
+  const exCount = params.durationMin <= 20 ? 3 : params.durationMin <= 35 ? 4 : 5;
+
+  const pickForParts = (parts: string[], count: number): string[] => {
+    const primary = filterExercisesByContext({
+      parts,
+      location: params.location,
+      equipment: params.equipment,
+      experience: params.experienceLevel,
+    });
+    const backup = filterExercisesByContext({
+      parts,
+      location: params.location,
+      equipment: ['Bodyweight'],
+      experience: params.experienceLevel,
+    });
+    const source = primary.length >= count ? primary : primary.concat(backup);
+    const unique: Exercise[] = [];
+    for (const ex of source) {
+      if (unique.length >= count) break;
+      if (!unique.some((u) => u.id === ex.id)) unique.push(ex);
+    }
+    return unique.map((e) => e.id);
+  };
+
+  let splitType = 'Upper / Lower';
+  let templates: Array<{ focus: string; parts: string[] }> = [];
+
+  if (params.goal === 'Lose body fat' || params.goal === 'Improve endurance') {
+    splitType = daysPerWeek <= 3 ? 'Metabolic Full Body' : 'Push / Pull / Legs';
+    templates = [
+      { focus: 'Full Body Conditioning', parts: ['Legs', 'Chest', 'Back'] },
+      { focus: 'Core & Glutes Burn', parts: ['Abs', 'Glutes', 'Legs'] },
+      { focus: 'Upper Strength & Arms', parts: ['Chest', 'Shoulders', 'Arms'] },
+      { focus: 'Posterior & Cardio Base', parts: ['Back', 'Glutes', 'Abs'] },
+      { focus: 'Legs & Core Stamina', parts: ['Legs', 'Calves', 'Abs'] },
+      { focus: 'Total Body Finisher', parts: ['Shoulders', 'Back', 'Abs'] },
+    ];
+  } else if (daysPerWeek <= 3) {
+    splitType = 'Full Body 3×';
+    templates = [
+      { focus: 'Full Body Strength A', parts: ['Chest', 'Back', 'Legs'] },
+      { focus: 'Shoulders, Arms & Core', parts: ['Shoulders', 'Arms', 'Abs'] },
+      { focus: 'Full Body Posterior', parts: ['Back', 'Glutes', 'Legs'] },
+    ];
+  } else if (daysPerWeek === 4) {
+    splitType = 'Upper / Lower';
+    templates = [
+      { focus: 'Upper Push & Arms', parts: ['Chest', 'Shoulders', 'Arms'] },
+      { focus: 'Lower Power & Core', parts: ['Legs', 'Glutes', 'Calves', 'Abs'] },
+      { focus: 'Upper Pull & Shoulders', parts: ['Back', 'Shoulders', 'Arms'] },
+      { focus: 'Lower Posterior & Abs', parts: ['Legs', 'Glutes', 'Abs'] },
+    ];
+  } else {
+    splitType = 'Push / Pull / Legs';
+    templates = [
+      { focus: 'Push (Chest & Delts)', parts: ['Chest', 'Shoulders', 'Arms'] },
+      { focus: 'Pull (Lats & Biceps)', parts: ['Back', 'Arms'] },
+      { focus: 'Legs & Core', parts: ['Legs', 'Glutes', 'Calves', 'Abs'] },
+      { focus: 'Upper Hypertrophy', parts: ['Chest', 'Back', 'Shoulders'] },
+      { focus: 'Lower & Core Conditioning', parts: ['Legs', 'Glutes', 'Abs'] },
+      { focus: 'Arms & Core Focus', parts: ['Arms', 'Shoulders', 'Abs'] },
+    ];
+  }
+
+  const trainingDayIndices =
+    daysPerWeek === 2
+      ? new Set([0, 3])
+      : daysPerWeek === 3
+        ? new Set([0, 2, 4])
+        : daysPerWeek === 4
+          ? new Set([0, 1, 3, 4])
+          : daysPerWeek === 5
+            ? new Set([0, 1, 2, 4, 5])
+            : new Set([0, 1, 2, 3, 4, 5]);
+
+  let tIdx = 0;
+  const schedule: WorkoutPlanDay[] = WEEK_DAYS.map((dayLabel, idx) => {
+    if (!trainingDayIndices.has(idx) || tIdx >= templates.length) {
+      return {
+        dayLabel,
+        focus: 'Active Recovery & Walk',
+        isRest: true,
+        exerciseIds: [],
+        durationMinutes: 20,
+      };
+    }
+    const tpl = templates[tIdx++];
+    return {
+      dayLabel,
+      focus: tpl.focus,
+      isRest: false,
+      exerciseIds: pickForParts(tpl.parts, exCount),
+      durationMinutes: params.durationMin,
+    };
+  });
+
+  return {
+    title: `${params.goal} · ${splitType}`,
+    splitType,
+    daysPerWeek,
+    schedule,
+    active: true,
+  };
+}
+
+export function setSingleDayWorkoutPlan(
+  currentPlan: WorkoutPlan,
+  dayLabel: string,
+  focus: string,
+  exerciseIds: string[],
+  durationMinutes = 30
+): Omit<WorkoutPlan, 'userId' | 'createdAt' | 'updatedAt'> {
+  const safeSchedule = Array.isArray(currentPlan?.schedule) ? currentPlan.schedule : [];
+  return {
+    title: currentPlan?.title || 'Custom Training Split',
+    splitType: currentPlan?.splitType || 'Custom',
+    daysPerWeek: currentPlan?.daysPerWeek || 4,
+    active: true,
+    schedule: safeSchedule.map((d) =>
+      d.dayLabel === dayLabel
+        ? {
+            dayLabel,
+            focus,
+            isRest: false,
+            exerciseIds,
+            durationMinutes,
+          }
+        : d
+    ),
+  };
+}
+
+export function detectMissedWorkoutDay(
+  plan: WorkoutPlan | null,
+  workoutHistory: WorkoutLog[] = []
+): { missedDay: WorkoutPlanDay; suggestedTargetDay: WorkoutPlanDay } | null {
+  if (!plan || !Array.isArray(plan.schedule) || plan.schedule.length === 0) return null;
+  const jsDayToLabel = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const yesterdayIdx = (new Date().getDay() + 6) % 7;
+  const yesterdayLabel = jsDayToLabel[yesterdayIdx];
+  const yesterdayDate = getDateStrOffset(1);
+  const todayLabel = jsDayToLabel[new Date().getDay()];
+
+  const missedDay = plan.schedule.find(
+    (d) => d.dayLabel === yesterdayLabel && !d.isRest && Array.isArray(d.exerciseIds) && d.exerciseIds.length > 0
+  );
+  if (!missedDay) return null;
+
+  const safeWorkouts = Array.isArray(workoutHistory) ? workoutHistory : [];
+  const trainedYesterday = safeWorkouts.some((w) => w.dateStr === yesterdayDate);
+  if (trainedYesterday) return null;
+
+  const todayEntry = plan.schedule.find((d) => d.dayLabel === todayLabel);
+  if (todayEntry && todayEntry.isRest) {
+    return { missedDay, suggestedTargetDay: todayEntry };
+  }
+
+  const nextRest = plan.schedule.find((d) => d.isRest);
+  if (nextRest) {
+    return { missedDay, suggestedTargetDay: nextRest };
+  }
+
+  return null;
+}
+
+export function rescheduleMissedDay(
+  plan: WorkoutPlan,
+  missedDayLabel: string,
+  targetDayLabel: string
+): Omit<WorkoutPlan, 'userId' | 'createdAt' | 'updatedAt'> {
+  const safeSchedule = Array.isArray(plan.schedule) ? plan.schedule : [];
+  const missedEntry = safeSchedule.find((d) => d.dayLabel === missedDayLabel);
+  if (!missedEntry) {
+    return {
+      title: plan.title,
+      splitType: plan.splitType,
+      daysPerWeek: plan.daysPerWeek,
+      schedule: safeSchedule,
+      active: true,
+    };
+  }
+
+  return {
+    title: plan.title,
+    splitType: plan.splitType,
+    daysPerWeek: plan.daysPerWeek,
+    active: true,
+    schedule: safeSchedule.map((day) => {
+      if (day.dayLabel === targetDayLabel) {
+        return {
+          ...day,
+          focus: missedEntry.focus,
+          isRest: false,
+          exerciseIds: [...missedEntry.exerciseIds],
+          durationMinutes: missedEntry.durationMinutes || 35,
+        };
+      }
+      if (day.dayLabel === missedDayLabel) {
+        return {
+          ...day,
+          focus: 'Moved / Recovery',
+          isRest: true,
+          exerciseIds: [],
+        };
+      }
+      return day;
+    }),
+  };
+}
+
+export function generateQuickDurationWorkout(params: {
+  minutes: 10 | 20 | 30 | 40 | 45 | 60;
+  location: 'Gym' | 'Home';
+  equipment: string[];
+  goal: FitnessGoal;
+  experience: DifficultyLevel;
+  targetFocus?: MuscleRegion | 'Full Body';
+}): { title: string; exercises: WorkoutSessionExercise[]; estimatedCalories: number; estimatedMinutes: number } {
+  const { minutes, location, equipment, goal, experience, targetFocus = 'Full Body' } = params;
+  const targetCount = minutes <= 10 ? 2 : minutes <= 20 ? 3 : minutes <= 30 ? 4 : 5;
+
+  const pool = filterExercisesByContext({
+    region: targetFocus === 'Full Body' ? 'All' : targetFocus,
+    location,
+    equipment,
+    experience,
+  });
+
+  const broadPool = filterExercisesByContext({ location, equipment, experience });
+  const source =
+    pool.length >= targetCount
+      ? pool
+      : pool.concat(broadPool.filter((b) => !pool.some((p) => p.id === b.id)));
+
+  const picked: Exercise[] = [];
+  const seenParts = new Set<string>();
+  for (const ex of source) {
+    if (picked.length >= targetCount) break;
+    if (targetFocus !== 'Full Body' || !seenParts.has(ex.bodyPart)) {
+      picked.push(ex);
+      seenParts.add(ex.bodyPart);
+    }
+  }
+  for (const ex of source) {
+    if (picked.length >= targetCount) break;
+    if (!picked.some((p) => p.id === ex.id)) picked.push(ex);
+  }
+
+  const setsPerEx = minutes <= 10 ? 2 : 3;
+  const restSeconds = minutes <= 15 ? 35 : minutes <= 30 ? 45 : 60;
+
+  const exercises: WorkoutSessionExercise[] = picked.map((ex) => {
+    const reps = ex.isHoldExercise
+      ? ex.defaultReps
+      : goal === 'Lose body fat' || goal === 'Improve endurance'
+        ? Math.max(ex.defaultReps, 12)
+        : goal === 'Build strength'
+          ? Math.min(ex.defaultReps, 8)
+          : ex.defaultReps;
+
+    return {
+      exerciseId: ex.id,
+      name: ex.name,
+      sets: setsPerEx,
+      reps,
+      restSeconds,
+      completedSets: 0,
+      weightKg: isZeroEquipmentExercise(ex) ? 0 : 12,
+      targetMuscle: ex.targetMuscle,
+    };
+  });
+
+  const estimatedMinutes = estimateWorkoutDurationMinutes(exercises);
+
+  return {
+    title: `${minutes}-Min ${location} ${targetFocus === 'Full Body' ? 'Full Body' : targetFocus}`,
+    exercises,
+    estimatedMinutes,
+    estimatedCalories: Math.round(estimatedMinutes * (goal === 'Lose body fat' ? 8.2 : 6.8)),
+  };
+}
+
+export function getSmartProgressionHint(
+  exerciseId: string,
+  defaultReps: number,
+  workoutHistory: WorkoutLog[] = [],
+  personalRecords: UserProfile['personalRecords'] = {}
+): SmartProgressionHint | null {
+  const safeWorkouts = Array.isArray(workoutHistory) ? workoutHistory : [];
+  const safePrs = personalRecords && typeof personalRecords === 'object' ? personalRecords : {};
+
+  for (const w of safeWorkouts) {
+    const match = Array.isArray(w?.exercises) ? w.exercises.find((e) => e.exerciseId === exerciseId) : undefined;
+    if (match) {
+      const lastW = match.weightKg || 0;
+      const lastR = match.repsPerSet || defaultReps;
+      if (lastW > 0) {
+        const hitTarget = lastR >= defaultReps;
+        const suggestedWeightKg = hitTarget ? Math.round((lastW + 2.5) * 2) / 2 : lastW;
+        const suggestedReps = hitTarget ? defaultReps : Math.min(20, lastR + 1);
+        return {
+          lastWeightKg: lastW,
+          lastReps: lastR,
+          suggestedWeightKg,
+          suggestedReps,
+          label: hitTarget
+            ? `Last: ${lastW} kg × ${lastR} · Try ${suggestedWeightKg} kg`
+            : `Last: ${lastW} kg × ${lastR} · Aim ${suggestedReps} reps`,
+        };
+      }
+      return {
+        lastWeightKg: 0,
+        lastReps: lastR,
+        suggestedWeightKg: 0,
+        suggestedReps: lastR + 1,
+        label: `Last: ${lastR} reps · Aim ${lastR + 1} clean reps`,
+      };
+    }
+  }
+  const pr = safePrs[exerciseId];
+  if (pr) {
+    return {
+      lastWeightKg: pr.weightKg,
+      lastReps: pr.reps,
+      suggestedWeightKg: pr.weightKg > 0 ? pr.weightKg + 2.5 : 0,
+      suggestedReps: pr.reps + 1,
+      label: pr.weightKg > 0 ? `PR ${pr.weightKg} kg × ${pr.reps} · Beat it` : `PR ${pr.reps} reps · +1 rep`,
+    };
+  }
+  return null;
+}
+
+export function buildOfflineDatabaseCoachResponse(
+  prompt: string,
+  profile: UserProfile,
+  equipment: string[]
+): Omit<CoachMessage, 'id' | 'userId' | 'createdAt'> {
+  const lower = prompt.toLowerCase();
+  const wantsMeal =
+    lower.includes('eat') || lower.includes('meal') || lower.includes('food') || lower.includes('protein') || lower.includes('diet');
+
+  if (wantsMeal) {
+    const targets = calculateNutritionTargets(profile);
+    const isVeg =
+      (profile.dietaryPreference || '').toLowerCase().includes('veg') &&
+      !(profile.dietaryPreference || '').toLowerCase().includes('non');
+    const meals = FOOD_DATABASE.filter((f) => (!isVeg || f.dietType === 'Vegetarian') && f.proteinG >= 6).slice(0, 4);
+
+    return {
+      role: 'assistant',
+      content: `Database Nutrition Reference (Offline Fallback — AI Coach Unavailable):\nBased on your ${profile.primaryGoal.toLowerCase()} target, aim for ~${targets.proteinG}g protein and ~${targets.calories} kcal/day across whole-food meals below.`,
+      mealPlan: meals.map((m, idx) => ({
+        mealType: ['Breakfast', 'Lunch', 'Post-Workout', 'Dinner'][idx] || 'Meal',
+        dishName: m.name,
+        portionDescription: m.servingSize,
+        estimatedCalories: m.calories,
+        estimatedProteinG: m.proteinG,
+        estimatedCarbsG: m.carbsG,
+        estimatedFatsG: m.fatsG,
+        swapOption: m.notes,
+      })),
+      hydrationTip: `Target ~${(targets.waterMl / 1000).toFixed(1)}L water daily.`,
+    };
+  }
+
+  const wantsAbs = lower.includes('abs') || lower.includes('core') || lower.includes('belly');
+  const isHome = profile.trainingLocation === 'Home' || lower.includes('home') || lower.includes('no equipment');
+  const minutes: 10 | 20 | 30 | 45 | 60 = lower.includes('10') ? 10 : lower.includes('20') ? 20 : lower.includes('45') ? 45 : 30;
+  const safeEquipment = Array.isArray(equipment) && equipment.length > 0 ? equipment : ['Bodyweight'];
+
+  let chosen: Exercise[] = [];
+  if (wantsAbs) {
+    chosen = EXERCISES.filter((e) => e.bodyPart === 'Abs' || e.targetMuscle === 'abs').slice(0, 4);
+  } else {
+    const quick = generateQuickDurationWorkout({
+      minutes,
+      location: isHome ? 'Home' : 'Gym',
+      equipment: safeEquipment,
+      goal: profile.primaryGoal,
+      experience: profile.experienceLevel,
+    });
+    chosen = quick.exercises
+      .map((item) => EXERCISES.find((e) => e.id === item.exerciseId))
+      .filter((e): e is Exercise => Boolean(e));
+  }
+
+  return {
+    role: 'assistant',
+    content: `Database Workout Reference (Offline Fallback — Live AI Unavailable):\nHere is a structured ${chosen.length}-exercise routine matched from GYMAIQ's verified exercise library for your goal (${profile.primaryGoal}) and gear (${safeEquipment.join(', ')}).`,
+    exercises: chosen.map((ex) => ({
+      exerciseId: ex.id,
+      name: ex.name,
+      sets: ex.defaultSets,
+      reps: ex.defaultReps,
+      restSeconds: ex.restSeconds,
+      difficulty: ex.difficulty,
+      equipment: ex.equipment[0] || 'Bodyweight',
+      targetMuscle: ex.targetMuscle,
+      commonMistake: ex.commonMistakes[0] || 'Using momentum',
+      alternative: ex.homeAlternative,
+    })),
+    muscleFocus: chosen[0]
+      ? {
+          muscleId: chosen[0].targetMuscle,
+          reason: chosen[0].correctMovement,
+        }
+      : undefined,
+  };
+}
+
+export function computeWorkoutDNA(profile: UserProfile, workouts: WorkoutLog[] = []) {
+  const safeWorkouts = Array.isArray(workouts) ? workouts : [];
+  const bodyPartCounts: Record<string, number> = {};
+  let totalMinutes = 0;
+
+  for (const w of safeWorkouts) {
+    totalMinutes += w?.durationMinutes || 0;
+    for (const m of Array.isArray(w?.targetMuscles) ? w.targetMuscles : []) {
+      bodyPartCounts[m] = (bodyPartCounts[m] || 0) + 1;
+    }
+  }
+
+  const topMuscles = Object.entries(bodyPartCounts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([m]) => m.replace(/_/g, ' '));
+
+  const avgDuration =
+    safeWorkouts.length > 0 ? Math.round(totalMinutes / safeWorkouts.length) : profile?.sessionDurationMin || 40;
+  const weeklyTarget = profile?.daysPerWeek || 4;
+  const sevenDaysAgo = Date.now() - 7 * 86400000;
+  const recent7 = safeWorkouts.filter((w) => new Date(w.dateStr).getTime() >= sevenDaysAgo).length;
+  const consistencyPct = Math.min(100, Math.round((recent7 / Math.max(1, weeklyTarget)) * 100));
+
+  return {
+    topMuscles: topMuscles.length > 0 ? topMuscles : ['Chest', 'Back', 'Quads'],
+    avgDuration,
+    consistencyPct,
+    recent7,
+    weeklyTarget,
+    totalWorkouts: safeWorkouts.length,
+  };
+}

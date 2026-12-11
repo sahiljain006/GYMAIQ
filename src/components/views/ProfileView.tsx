@@ -1,0 +1,1039 @@
+import React, { useMemo, useState } from 'react';
+import { useGym } from '../../context/GymContext';
+import { FOOD_DATABASE, FoodItem } from '../../data/indianFoods';
+import {
+  FIREBASE_DATABASE_ID,
+  FIREBASE_PROJECT_ID,
+  MISSING_FIREBASE_ENV_VARS,
+} from '../../services/firebase';
+import {
+  CoachGender,
+  CoachMealItem,
+  DifficultyLevel,
+  FitnessGoal,
+  NutritionLog,
+  TrainingLocation,
+} from '../../types/gym';
+import {
+  calculateNutritionTargets,
+  getTodayDateStr,
+  hasCompleteMacroProfile,
+} from '../../utils/fitnessMath';
+import { requestAiMealPlan } from '../../services/aiClient';
+import { PWAInstallButton } from '../PWAInstallButton';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Droplets,
+  Dumbbell,
+  Edit3,
+  Info,
+  LogIn,
+  LogOut,
+  Moon,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings,
+  Sparkles,
+  Sun,
+  Trash2,
+  User,
+  Utensils,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+
+const EQUIPMENT_CHOICES = [
+  'Dumbbells',
+  'Barbell',
+  'Bench',
+  'Cable machine',
+  'Smith machine',
+  'Pull-up bar',
+  'Resistance bands',
+  'Kettlebells',
+  'Leg press',
+  'Lat pulldown machine',
+  'Hand gripper',
+  'Bodyweight',
+];
+
+const GOALS: FitnessGoal[] = [
+  'Build muscle',
+  'Lose body fat',
+  'Build strength',
+  'Improve endurance',
+  'Gain healthy weight',
+  'General fitness',
+];
+
+const LEVELS: DifficultyLevel[] = ['Beginner', 'Intermediate', 'Advanced'];
+const LOCATIONS: TrainingLocation[] = ['Commercial gym', 'Home', 'Both'];
+const MEAL_SLOTS: NutritionLog['mealType'][] = [
+  'Breakfast',
+  'Lunch',
+  'Pre-Workout',
+  'Post-Workout',
+  'Evening Snack',
+  'Dinner',
+];
+
+export const ProfileView: React.FC = () => {
+  const {
+    profile,
+    isGuest,
+    isFirebaseConfigured,
+    setAuthModalOpen,
+    cloudSyncError,
+    logout,
+    theme,
+    toggleTheme,
+    voiceCoachEnabled,
+    setVoiceCoachEnabled,
+    coachGender,
+    setCoachGender,
+    updateOnboardingProfile,
+    regenerateWorkoutPlan,
+    nutritionLogs,
+    logNutritionEntry,
+    deleteNutritionEntry,
+    showToast,
+  } = useGym();
+
+  const safeEquipment = Array.isArray(profile?.equipment) ? profile.equipment : [];
+  const safeNutritionLogs = Array.isArray(nutritionLogs) ? nutritionLogs : [];
+
+  // Group 1: Training edit state
+  const [editingTraining, setEditingTraining] = useState(false);
+  const [age, setAge] = useState(String(profile?.age || 26));
+  const [heightCm, setHeightCm] = useState(String(profile?.heightCm || 175));
+  const [weightKg, setWeightKg] = useState(String(profile?.weightKg || 72));
+  const [gender, setGender] = useState(profile?.gender || 'Male');
+  const [experienceLevel, setExperienceLevel] = useState<DifficultyLevel>(
+    profile?.experienceLevel || 'Intermediate'
+  );
+  const [primaryGoal, setPrimaryGoal] = useState<FitnessGoal>(profile?.primaryGoal || 'Build muscle');
+  const [trainingLocation, setTrainingLocation] = useState<TrainingLocation>(
+    profile?.trainingLocation || 'Both'
+  );
+  const [daysPerWeek, setDaysPerWeek] = useState(profile?.daysPerWeek || 4);
+  const [sessionDurationMin, setSessionDurationMin] = useState(profile?.sessionDurationMin || 40);
+  const [limitations, setLimitations] = useState(profile?.limitations || '');
+  const [equipment, setEquipment] = useState<string[]>(safeEquipment);
+  const [savingTraining, setSavingTraining] = useState(false);
+  const [promptUpdateWeek, setPromptUpdateWeek] = useState(false);
+
+  // Group 2: Preferences (Food & Fuel + Theme/Audio)
+  const [editingFood, setEditingFood] = useState(false);
+  const [dietaryPreference, setDietaryPreference] = useState(
+    profile?.dietaryPreference || 'Balanced High-Protein'
+  );
+  const [allergies, setAllergies] = useState(profile?.allergies || '');
+  const [showFoodLogger, setShowFoodLogger] = useState(false);
+  const [dietFilter, setDietFilter] = useState<'All' | 'Vegetarian' | 'Eggetarian' | 'Non-Vegetarian'>('All');
+  const [foodSearch, setFoodSearch] = useState('');
+  const [mealSlot, setMealSlot] = useState<NutritionLog['mealType']>('Lunch');
+  const [aiMealsLoading, setAiMealsLoading] = useState(false);
+  const [aiMealPlan, setAiMealPlan] = useState<{ summary: string; meals: CoachMealItem[] } | null>(null);
+  const [aiMealError, setAiMealError] = useState<string | null>(null);
+
+  // Group 3: Account edit state
+  const [editingAccount, setEditingAccount] = useState(false);
+  const [displayName, setDisplayName] = useState(profile?.displayName || 'Athlete');
+  const [signOutConfirmOpen, setSignOutConfirmOpen] = useState(false);
+
+  const todayStr = getTodayDateStr();
+  const hasMacros = hasCompleteMacroProfile(profile);
+  const targets = useMemo(() => (hasMacros ? calculateNutritionTargets(profile) : null), [profile, hasMacros]);
+
+  const todaysLogs = useMemo(
+    () => safeNutritionLogs.filter((n) => n?.dateStr === todayStr),
+    [safeNutritionLogs, todayStr]
+  );
+
+  const todayTotals = useMemo(
+    () =>
+      todaysLogs.reduce(
+        (acc, n) => ({
+          calories: acc.calories + (n?.calories || 0),
+          proteinG: acc.proteinG + (n?.proteinG || 0),
+          carbsG: acc.carbsG + (n?.carbsG || 0),
+          fatsG: acc.fatsG + (n?.fatsG || 0),
+          waterMl: acc.waterMl + (n?.waterMl || 0),
+        }),
+        { calories: 0, proteinG: 0, carbsG: 0, fatsG: 0, waterMl: 0 }
+      ),
+    [todaysLogs]
+  );
+
+  const filteredFoods = useMemo(() => {
+    const q = foodSearch.trim().toLowerCase();
+    const allergyTokens = (profile.allergies || '')
+      .toLowerCase()
+      .split(/[,;/]+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 2);
+
+    return (Array.isArray(FOOD_DATABASE) ? FOOD_DATABASE : []).filter((f) => {
+      if (dietFilter !== 'All' && f.dietType !== dietFilter) return false;
+      if (allergyTokens.length > 0) {
+        const itemAllergens = (f.allergens || []).map((a) => a.toLowerCase());
+        const hitAllergen = allergyTokens.some(
+          (tok) => itemAllergens.some((a) => a.includes(tok) || tok.includes(a)) || f.name.toLowerCase().includes(tok)
+        );
+        if (hitAllergen) return false;
+      }
+      if (q && !f.name.toLowerCase().includes(q) && !f.category.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [dietFilter, foodSearch, profile.allergies]);
+
+  const handleToggleEquipment = (eq: string) => {
+    setEquipment((prev) => {
+      const current = Array.isArray(prev) ? prev : [];
+      return current.includes(eq) ? current.filter((item) => item !== eq) : [...current, eq];
+    });
+  };
+
+  const handleSaveAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await updateOnboardingProfile({
+      displayName: displayName.trim() || 'Athlete',
+    });
+    setEditingAccount(false);
+    showToast('Name saved.');
+  };
+
+  const handleSaveTraining = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingTraining(true);
+    try {
+      const cleanEq = Array.isArray(equipment) ? equipment : [];
+      const prevEqSorted = [...safeEquipment].sort().join('|');
+      const nextEqSorted = [...cleanEq].sort().join('|');
+      const scheduleImpacted =
+        primaryGoal !== profile.primaryGoal ||
+        trainingLocation !== profile.trainingLocation ||
+        daysPerWeek !== profile.daysPerWeek ||
+        sessionDurationMin !== profile.sessionDurationMin ||
+        experienceLevel !== profile.experienceLevel ||
+        nextEqSorted !== prevEqSorted;
+
+      await updateOnboardingProfile({
+        age: Math.max(13, Math.min(95, Number(age) || 26)),
+        heightCm: Math.max(110, Math.min(240, Number(heightCm) || 175)),
+        weightKg: Math.max(30, Math.min(250, Number(weightKg) || 72)),
+        gender,
+        experienceLevel,
+        primaryGoal,
+        trainingLocation,
+        daysPerWeek,
+        weeklyTarget: daysPerWeek,
+        sessionDurationMin,
+        limitations: limitations.trim(),
+        equipment: cleanEq,
+      });
+      setEditingTraining(false);
+      setPromptUpdateWeek(scheduleImpacted);
+      showToast('Training preferences saved.');
+    } finally {
+      setSavingTraining(false);
+    }
+  };
+
+  const handleSaveFoodPrefs = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await updateOnboardingProfile({
+      dietaryPreference,
+      allergies: allergies.trim(),
+    });
+    setEditingFood(false);
+    showToast('Food preferences saved.');
+  };
+
+  const handleUpdateWeekSchedule = async () => {
+    await regenerateWorkoutPlan(profile);
+    setPromptUpdateWeek(false);
+    showToast('Weekly schedule updated.');
+  };
+
+  const handleLogFood = async (food: FoodItem) => {
+    await logNutritionEntry({
+      dateStr: todayStr,
+      mealType: mealSlot,
+      foodName: food.name,
+      servingLabel: food.servingSize,
+      calories: food.calories,
+      proteinG: food.proteinG,
+      carbsG: food.carbsG,
+      fatsG: food.fatsG,
+      waterMl: 0,
+    });
+    showToast(`Logged ${food.name}`);
+  };
+
+  const handleLogWater = async (ml: number) => {
+    await logNutritionEntry({
+      dateStr: todayStr,
+      mealType: 'Hydration',
+      foodName: `Water (${ml}ml)`,
+      calories: 0,
+      proteinG: 0,
+      carbsG: 0,
+      fatsG: 0,
+      waterMl: ml,
+    });
+    showToast(`Added ${ml}ml water`);
+  };
+
+  const handleGenerateAiMealPlan = async () => {
+    setAiMealsLoading(true);
+    setAiMealError(null);
+    try {
+      const res = await requestAiMealPlan({
+        dietType:
+          (profile.dietaryPreference || '').includes('Veg') &&
+          !(profile.dietaryPreference || '').includes('Non')
+            ? 'Vegetarian'
+            : 'Balanced',
+        budgetMode: true,
+        calorieTarget: targets?.calories ?? 2200,
+        proteinTargetG: targets?.proteinG ?? 120,
+        allergies: profile.allergies,
+        query: `Daily meal plan for ${profile.primaryGoal}`,
+      });
+      setAiMealPlan({
+        summary: res.summary || 'Custom daily nutrition targets',
+        meals: Array.isArray(res.meals) ? res.meals : [],
+      });
+    } catch (err) {
+      setAiMealError(err instanceof Error ? err.message : 'Could not load AI meal plan.');
+    } finally {
+      setAiMealsLoading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-3xl bg-[#101722] dark:bg-[#1B2736] border border-white/10 text-[#F5F7FA] p-5 sm:p-6 shadow-xl">
+        <div className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#C91F46]">
+          {isGuest ? 'Guest Mode · Local Storage' : 'Cloud Synced Athlete'}
+        </div>
+        <h1 className="font-display text-3xl sm:text-4xl font-extrabold uppercase leading-none mt-1">
+          Profile
+        </h1>
+        <p className="text-xs text-[#B5C1D0] mt-1">
+          Manage Training, Preferences, and Account settings.
+        </p>
+      </div>
+
+      {/* GROUP 1: TRAINING */}
+      <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/10 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#C91F46] flex items-center gap-1.5">
+              <Dumbbell className="w-3.5 h-3.5" />
+              <span>Training</span>
+            </div>
+            <h2 className="font-display text-2xl font-bold uppercase text-[#142131] dark:text-[#F5F7FA]">
+              Goal, Stats &amp; Gear
+            </h2>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setEditingTraining((v) => !v)}
+            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Edit3 className="w-3.5 h-3.5 text-[#C91F46]" />
+            <span>{editingTraining ? 'Done' : 'Edit'}</span>
+          </button>
+        </div>
+
+        {promptUpdateWeek && (
+          <div className="p-3.5 rounded-2xl bg-[#C4F451]/15 border border-[#C4F451]/50 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <span className="font-bold text-[#142131] dark:text-[#F5F7FA]">
+              Training settings changed. Update your weekly plan?
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleUpdateWeekSchedule}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#C91F46] text-white font-extrabold flex items-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Update Plan</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPromptUpdateWeek(false)}
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] font-bold cursor-pointer"
+              >
+                Keep Current
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!editingTraining ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setEditingTraining(true)}
+              className="min-h-[48px] p-3.5 rounded-2xl bg-[#F1F4F8] dark:bg-[#101722] flex items-center justify-between gap-3 text-left cursor-pointer hover:border-[#C91F46]/40 border border-transparent"
+            >
+              <span className="font-bold text-[#4B5B70] dark:text-[#B5C1D0] uppercase">Goal</span>
+              <span className="font-extrabold text-[#142131] dark:text-[#F5F7FA]">{profile.primaryGoal}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setEditingTraining(true)}
+              className="min-h-[48px] p-3.5 rounded-2xl bg-[#F1F4F8] dark:bg-[#101722] flex items-center justify-between gap-3 text-left cursor-pointer hover:border-[#C91F46]/40 border border-transparent"
+            >
+              <span className="font-bold text-[#4B5B70] dark:text-[#B5C1D0] uppercase">Schedule</span>
+              <span className="font-extrabold text-[#142131] dark:text-[#F5F7FA] font-mono-tabular">
+                {profile.trainingLocation} · {profile.daysPerWeek}d/wk · {profile.sessionDurationMin}m
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setEditingTraining(true)}
+              className="min-h-[48px] p-3.5 rounded-2xl bg-[#F1F4F8] dark:bg-[#101722] flex items-center justify-between gap-3 text-left cursor-pointer hover:border-[#C91F46]/40 border border-transparent"
+            >
+              <span className="font-bold text-[#4B5B70] dark:text-[#B5C1D0] uppercase">Body Stats</span>
+              <span className="font-extrabold text-[#142131] dark:text-[#F5F7FA] font-mono-tabular">
+                {profile.weightKg || '—'} kg · {profile.heightCm || '—'} cm · {profile.age || '—'}y
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setEditingTraining(true)}
+              className="min-h-[48px] p-3.5 rounded-2xl bg-[#F1F4F8] dark:bg-[#101722] flex items-center justify-between gap-3 text-left cursor-pointer hover:border-[#C91F46]/40 border border-transparent"
+            >
+              <span className="font-bold text-[#4B5B70] dark:text-[#B5C1D0] uppercase shrink-0">Equipment</span>
+              <span className="font-extrabold text-[#142131] dark:text-[#F5F7FA] truncate">
+                {safeEquipment.length === 0 ? 'All gym gear' : safeEquipment.join(', ')}
+              </span>
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleSaveTraining} className="space-y-4 pt-2 border-t border-black/5 dark:border-white/10">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div>
+                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Primary Goal</label>
+                <select
+                  value={primaryGoal}
+                  onChange={(e) => setPrimaryGoal(e.target.value as FitnessGoal)}
+                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] border border-black/10 dark:border-white/10 text-sm font-bold"
+                >
+                  {GOALS.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Location</label>
+                <select
+                  value={trainingLocation}
+                  onChange={(e) => setTrainingLocation(e.target.value as TrainingLocation)}
+                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] border border-black/10 dark:border-white/10 text-sm font-bold"
+                >
+                  {LOCATIONS.map((loc) => (
+                    <option key={loc} value={loc}>
+                      {loc}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Experience</label>
+                <select
+                  value={experienceLevel}
+                  onChange={(e) => setExperienceLevel(e.target.value as DifficultyLevel)}
+                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] border border-black/10 dark:border-white/10 text-sm font-bold"
+                >
+                  {LEVELS.map((l) => (
+                    <option key={l} value={l}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">
+                  Weekly Target ({daysPerWeek} days)
+                </label>
+                <input
+                  type="range"
+                  min={2}
+                  max={6}
+                  value={daysPerWeek}
+                  onChange={(e) => setDaysPerWeek(Number(e.target.value))}
+                  className="w-full mt-3 accent-[#C91F46]"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Session (min)</label>
+                <input
+                  type="number"
+                  min={15}
+                  max={120}
+                  value={sessionDurationMin}
+                  onChange={(e) => setSessionDurationMin(Number(e.target.value) || 40)}
+                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Weight (kg)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  value={weightKg}
+                  onChange={(e) => setWeightKg(e.target.value)}
+                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Height (cm)</label>
+                <input
+                  type="number"
+                  value={heightCm}
+                  onChange={(e) => setHeightCm(e.target.value)}
+                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Age &amp; Gender</label>
+                <div className="grid grid-cols-2 gap-1.5 mt-1">
+                  <input
+                    type="number"
+                    value={age}
+                    onChange={(e) => setAge(e.target.value)}
+                    className="w-full min-h-[44px] px-2.5 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
+                  />
+                  <select
+                    value={gender}
+                    onChange={(e) => setGender(e.target.value)}
+                    className="w-full min-h-[44px] px-2 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] border border-black/10 dark:border-white/10 text-xs font-bold"
+                  >
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">
+                Injury / Safety Notes
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Protect lower back"
+                value={limitations}
+                onChange={(e) => setLimitations(e.target.value)}
+                className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] border border-black/10 dark:border-white/10 text-sm"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">
+                  Available Equipment (leave empty for all)
+                </label>
+                {equipment.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setEquipment([])}
+                    className="text-xs font-bold text-[#C91F46] cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {EQUIPMENT_CHOICES.map((eq) => {
+                  const selected = equipment.includes(eq);
+                  return (
+                    <button
+                      key={eq}
+                      type="button"
+                      onClick={() => handleToggleEquipment(eq)}
+                      className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-bold text-left flex items-center justify-between gap-1 cursor-pointer ${
+                        selected
+                          ? 'bg-[#C91F46] text-white'
+                          : 'bg-[#F1F4F8] dark:bg-[#101722] border border-black/10 dark:border-white/10'
+                      }`}
+                    >
+                      <span>{eq}</span>
+                      {selected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingTraining}
+              className="min-h-[46px] px-5 py-2.5 rounded-2xl bg-[#C91F46] hover:bg-[#a9193a] text-white text-xs font-extrabold uppercase tracking-wide flex items-center gap-2 cursor-pointer"
+            >
+              <Check className="w-4 h-4" />
+              <span>{savingTraining ? 'Saving...' : 'Save Training Settings'}</span>
+            </button>
+          </form>
+        )}
+      </section>
+
+      {/* GROUP 2: PREFERENCES (Appearance, Voice Coach, Diet & Daily Fuel) */}
+      <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/10 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#C91F46] flex items-center gap-1.5">
+              <Settings className="w-3.5 h-3.5" />
+              <span>Preferences</span>
+            </div>
+            <h2 className="font-display text-2xl font-bold uppercase text-[#142131] dark:text-[#F5F7FA]">
+              Theme, Audio &amp; Nutrition
+            </h2>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setEditingFood((v) => !v)}
+            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Utensils className="w-3.5 h-3.5 text-[#C91F46]" />
+            <span>{editingFood ? 'Done' : 'Edit Diet'}</span>
+          </button>
+        </div>
+
+        {/* Tappable Rows Showing Current Saved Values */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-[#F1F4F8] dark:bg-[#101722] flex items-center justify-between text-xs font-extrabold cursor-pointer"
+          >
+            <span className="flex items-center gap-2 text-[#4B5B70] dark:text-[#B5C1D0]">
+              {theme === 'dark' ? (
+                <Moon className="w-4 h-4 text-[#C91F46]" />
+              ) : (
+                <Sun className="w-4 h-4 text-[#C91F46]" />
+              )}
+              <span>Appearance</span>
+            </span>
+            <span className="uppercase text-[#C91F46]">{theme === 'dark' ? 'Dark Mode' : 'Light Mode'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setVoiceCoachEnabled(!voiceCoachEnabled)}
+            className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-[#F1F4F8] dark:bg-[#101722] flex items-center justify-between text-xs font-extrabold cursor-pointer"
+          >
+            <span className="flex items-center gap-2 text-[#4B5B70] dark:text-[#B5C1D0]">
+              {voiceCoachEnabled ? (
+                <Volume2 className="w-4 h-4 text-[#C91F46]" />
+              ) : (
+                <VolumeX className="w-4 h-4 text-[#4B5B70]" />
+              )}
+              <span>Voice Coach Audio</span>
+            </span>
+            <span className="uppercase text-[#C91F46]">{voiceCoachEnabled ? 'On' : 'Off'}</span>
+          </button>
+
+          <div className="p-3.5 rounded-2xl bg-[#F1F4F8] dark:bg-[#101722] flex items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-[#4B5B70] dark:text-[#B5C1D0]">Coach Voice</span>
+            <div className="flex items-center gap-1.5">
+              {(['male', 'female'] as CoachGender[]).map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  onClick={() => setCoachGender(g)}
+                  className={`min-h-[40px] px-3 rounded-xl text-xs font-extrabold capitalize cursor-pointer ${
+                    coachGender === g
+                      ? 'bg-[#C91F46] text-white'
+                      : 'bg-[#FFFFFF] dark:bg-[#1B2736] text-[#4B5B70] dark:text-[#B5C1D0]'
+                  }`}
+                >
+                  {g}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setEditingFood((v) => !v)}
+            className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-[#F1F4F8] dark:bg-[#101722] flex items-center justify-between gap-2 text-xs font-extrabold cursor-pointer"
+          >
+            <span className="text-[#4B5B70] dark:text-[#B5C1D0]">Diet &amp; Allergies</span>
+            <span className="text-[#142131] dark:text-[#F5F7FA] truncate">
+              {profile.dietaryPreference || 'Balanced'}
+              {profile.allergies?.trim() ? ` · No ${profile.allergies.trim()}` : ''}
+            </span>
+          </button>
+        </div>
+
+        {editingFood && (
+          <form onSubmit={handleSaveFoodPrefs} className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-black/5 dark:border-white/10">
+            <div>
+              <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Diet Style</label>
+              <select
+                value={dietaryPreference}
+                onChange={(e) => setDietaryPreference(e.target.value)}
+                className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] border border-black/10 dark:border-white/10 text-sm font-bold"
+              >
+                <option value="Balanced High-Protein">Balanced High-Protein</option>
+                <option value="Vegetarian">Vegetarian</option>
+                <option value="Eggetarian">Eggetarian</option>
+                <option value="Non-Vegetarian">Non-Vegetarian</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">
+                Allergies or Foods to Avoid
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. peanuts, dairy, shellfish"
+                value={allergies}
+                onChange={(e) => setAllergies(e.target.value)}
+                className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] border border-black/10 dark:border-white/10 text-sm"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="sm:col-span-2 min-h-[44px] px-5 rounded-xl bg-[#C91F46] text-white text-xs font-extrabold uppercase cursor-pointer"
+            >
+              Save Food Preferences
+            </button>
+          </form>
+        )}
+
+        {/* Expandable Daily Food & Water Log */}
+        <button
+          type="button"
+          onClick={() => setShowFoodLogger((v) => !v)}
+          className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#F1F4F8] dark:bg-[#101722] text-xs font-extrabold flex items-center justify-between cursor-pointer"
+        >
+          <span className="truncate">
+            Today&apos;s Fuel Log ({Math.round(todayTotals.calories)} kcal · {Math.round(todayTotals.proteinG)}g P · {(todayTotals.waterMl / 1000).toFixed(1)}L water)
+          </span>
+          {showFoodLogger ? <ChevronUp className="w-4 h-4 text-[#C91F46] shrink-0" /> : <ChevronDown className="w-4 h-4 text-[#C91F46] shrink-0" />}
+        </button>
+
+        {showFoodLogger && (
+          <div className="space-y-4 pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold">
+                <Droplets className="w-4 h-4 text-[#C91F46]" />
+                <span>Water: {(todayTotals.waterMl / 1000).toFixed(2)} L</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleLogWater(250)}
+                  className="min-h-[44px] px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] text-xs font-bold cursor-pointer"
+                >
+                  +250 ml
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleLogWater(500)}
+                  className="min-h-[44px] px-3 rounded-xl bg-[#C91F46] text-white text-xs font-bold cursor-pointer"
+                >
+                  +500 ml
+                </button>
+                <button
+                  type="button"
+                  disabled={aiMealsLoading}
+                  onClick={handleGenerateAiMealPlan}
+                  className="min-h-[44px] px-3 rounded-xl bg-[#101722] text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#C91F46]" />
+                  <span>{aiMealsLoading ? 'Loading...' : 'AI Meals'}</span>
+                </button>
+              </div>
+            </div>
+
+            {aiMealError && <div className="text-xs text-[#C91F46] font-semibold">{aiMealError}</div>}
+            {aiMealPlan && (
+              <div className="p-3 rounded-2xl bg-[#F1F4F8] dark:bg-[#101722] space-y-2 text-xs">
+                <p className="font-semibold">{aiMealPlan.summary}</p>
+                {aiMealPlan.meals.map((m, idx) => (
+                  <div key={idx} className="flex justify-between gap-2">
+                    <span>
+                      <strong>{m.mealType}:</strong> {m.dishName}
+                    </span>
+                    <span className="font-mono-tabular text-[#C91F46] font-bold">{m.estimatedProteinG}g P</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2 items-center">
+              <select
+                value={mealSlot}
+                onChange={(e) => setMealSlot(e.target.value as NutritionLog['mealType'])}
+                className="min-h-[44px] px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] text-xs font-bold"
+              >
+                {MEAL_SLOTS.map((slot) => (
+                  <option key={slot} value={slot}>
+                    {slot}
+                  </option>
+                ))}
+              </select>
+              {(['All', 'Vegetarian', 'Eggetarian', 'Non-Vegetarian'] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setDietFilter(f)}
+                  className={`min-h-[44px] px-3 rounded-xl text-xs font-bold cursor-pointer ${
+                    dietFilter === f
+                      ? 'bg-[#C91F46] text-white'
+                      : 'bg-[#F1F4F8] dark:bg-[#101722]'
+                  }`}
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative">
+              <Search className="w-4 h-4 text-[#4B5B70] dark:text-[#B5C1D0] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Search meals (rajma rice, paneer, chicken, eggs...)"
+                value={foodSearch}
+                onChange={(e) => setFoodSearch(e.target.value)}
+                className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] text-xs"
+              />
+            </div>
+
+            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+              {filteredFoods.map((food) => (
+                <div
+                  key={food.id}
+                  className="p-3 rounded-2xl bg-[#F1F4F8] dark:bg-[#101722] flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold truncate">{food.name}</div>
+                    <div className="text-[11px] text-[#4B5B70] dark:text-[#B5C1D0]">
+                      {food.servingSize} · <strong className="text-[#C91F46]">{food.proteinG}g P</strong> · {food.calories} kcal
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleLogFood(food)}
+                    className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-[#C91F46] text-white text-xs font-extrabold flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Log</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {todaysLogs.length > 0 && (
+              <div className="space-y-1.5 pt-2 border-t border-black/5 dark:border-white/10">
+                {todaysLogs.map((entry, idx) => (
+                  <div
+                    key={entry.id || idx}
+                    className="p-2.5 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] flex items-center justify-between gap-2 text-xs"
+                  >
+                    <span className="truncate">
+                      <strong>{entry.foodName}</strong> ({entry.mealType})
+                    </span>
+                    {entry.id && (
+                      <button
+                        type="button"
+                        onClick={() => deleteNutritionEntry(entry.id!)}
+                        aria-label="Remove entry"
+                        className="p-2 text-[#4B5B70] hover:text-[#C91F46] cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="pt-1">
+          <PWAInstallButton />
+        </div>
+      </section>
+
+      {/* GROUP 3: ACCOUNT */}
+      <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/10 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            {profile?.photoUrl ? (
+              <img
+                src={profile.photoUrl}
+                alt={profile.displayName || 'Athlete'}
+                referrerPolicy="no-referrer"
+                className="w-12 h-12 rounded-2xl object-cover border border-black/10 dark:border-white/15"
+              />
+            ) : (
+              <div className="w-12 h-12 rounded-2xl bg-[#C91F46] flex items-center justify-center font-display text-xl font-extrabold uppercase text-white">
+                {(profile?.displayName || 'A').slice(0, 1)}
+              </div>
+            )}
+            <div>
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#C91F46] flex items-center gap-1.5">
+                <User className="w-3.5 h-3.5" />
+                <span>Account</span>
+              </div>
+              <div className="font-display text-2xl font-bold uppercase text-[#142131] dark:text-[#F5F7FA]">
+                {profile?.displayName || 'Athlete'}
+              </div>
+              <div className="text-xs text-[#4B5B70] dark:text-[#B5C1D0]">
+                {isGuest ? 'Guest Mode · Local Storage' : `Cloud Sync · ${FIREBASE_PROJECT_ID}`}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setEditingAccount((v) => !v)}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Edit3 className="w-3.5 h-3.5 text-[#C91F46]" />
+              <span>{editingAccount ? 'Cancel' : 'Edit Name'}</span>
+            </button>
+
+            {isGuest ? (
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(true)}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#C91F46] hover:bg-[#a9193a] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>Sign In</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setSignOutConfirmOpen(true)}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] text-xs font-bold text-[#C91F46] flex items-center gap-1.5 cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Sign Out</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {!isFirebaseConfigured && (
+          <div className="p-3.5 rounded-2xl bg-[#101722] text-[#F5F7FA] border border-white/10 text-xs space-y-1">
+            <div className="flex items-center gap-1.5 font-extrabold text-[#C4F451]">
+              <Info className="w-4 h-4 shrink-0" />
+              <span>Local Guest Mode ({FIREBASE_PROJECT_ID})</span>
+            </div>
+            <p className="text-[#B5C1D0] leading-relaxed">
+              Your workouts, nutrition logs, and preferences are saved locally on this device. Set{' '}
+              <code className="text-white">
+                {MISSING_FIREBASE_ENV_VARS.length > 0
+                  ? MISSING_FIREBASE_ENV_VARS.join(', ')
+                  : 'VITE_FIREBASE_API_KEY'}
+              </code>{' '}
+              to sync with <code className="text-white">{FIREBASE_PROJECT_ID}</code> (DB:{' '}
+              <code className="text-white">{FIREBASE_DATABASE_ID}</code>).
+            </p>
+          </div>
+        )}
+
+        {cloudSyncError && !isGuest && (
+          <div className="p-3.5 rounded-2xl bg-[#C91F46]/15 border border-[#C91F46]/40 text-xs space-y-1">
+            <div className="flex items-center gap-1.5 font-extrabold text-[#C91F46]">
+              <Info className="w-4 h-4 shrink-0" />
+              <span>Firestore Rules Setup Needed ({FIREBASE_PROJECT_ID})</span>
+            </div>
+            <p className="text-[#142131] dark:text-[#F5F7FA] leading-relaxed">
+              {cloudSyncError}
+            </p>
+          </div>
+        )}
+
+        {editingAccount && (
+          <form onSubmit={handleSaveAccount} className="pt-3 border-t border-black/5 dark:border-white/10 flex flex-wrap gap-2">
+            <input
+              type="text"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder="Display name"
+              className="flex-1 min-w-[200px] min-h-[44px] px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] border border-black/10 dark:border-white/10 text-sm font-bold"
+            />
+            <button
+              type="submit"
+              className="min-h-[44px] px-5 rounded-xl bg-[#C91F46] text-white text-xs font-extrabold cursor-pointer"
+            >
+              Save Name
+            </button>
+          </form>
+        )}
+      </section>
+
+      {/* Sign Out Confirmation Modal */}
+      {signOutConfirmOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setSignOutConfirmOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/10 dark:border-white/15 p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <h2 className="font-display text-2xl font-extrabold uppercase">Sign out of GYMAIQ?</h2>
+              <p className="text-xs text-[#4B5B70] dark:text-[#B5C1D0] mt-1">
+                Your synced data stays safely stored in your cloud account.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setSignOutConfirmOpen(false)}
+                className="min-h-[44px] rounded-xl bg-[#F1F4F8] dark:bg-[#101722] text-xs font-bold cursor-pointer"
+              >
+                Stay Signed In
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  setSignOutConfirmOpen(false);
+                  await logout();
+                }}
+                className="min-h-[44px] rounded-xl bg-[#C91F46] text-white text-xs font-extrabold cursor-pointer"
+              >
+                Sign Out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -1,0 +1,151 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User fitness profile, onboarding parameters, preferences, XP, and recovery metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "age": { "type": "number" },
+        "heightCm": { "type": "number" },
+        "weightKg": { "type": "number" },
+        "gender": { "type": "string", "maxLength": 32 },
+        "experienceLevel": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced"] },
+        "primaryGoal": {
+          "type": "string",
+          "enum": ["Build muscle", "Lose body fat", "Build strength", "Improve endurance", "Gain healthy weight", "General fitness"]
+        },
+        "trainingLocation": { "type": "string", "enum": ["Commercial gym", "Home", "Both"] },
+        "equipment": { "type": "array" },
+        "daysPerWeek": { "type": "number" },
+        "weeklyTarget": { "type": "number" },
+        "sessionDurationMin": { "type": "number" },
+        "dietaryPreference": { "type": "string", "maxLength": 64 },
+        "allergies": { "type": "string", "maxLength": 200 },
+        "limitations": { "type": "string", "maxLength": 400 },
+        "theme": { "type": "string", "enum": ["dark", "light"] },
+        "xp": { "type": "number" },
+        "streakDays": { "type": "number" },
+        "savedExerciseIds": { "type": "array" },
+        "sorenessMap": { "type": "object" },
+        "personalRecords": { "type": "object" },
+        "onboardingComplete": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "experienceLevel", "primaryGoal", "trainingLocation", "daysPerWeek", "sessionDurationMin", "theme", "xp", "streakDays", "onboardingComplete", "createdAt", "updatedAt"]
+    },
+    "WorkoutLog": {
+      "title": "WorkoutLog",
+      "description": "Completed workout session record with exercises, sets, reps, and estimated expenditure.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "splitType": { "type": "string", "maxLength": 64 },
+        "location": { "type": "string", "maxLength": 32 },
+        "durationMinutes": { "type": "number" },
+        "estimatedCalories": { "type": "number" },
+        "totalSets": { "type": "number" },
+        "totalReps": { "type": "number" },
+        "targetMuscles": { "type": "array" },
+        "exercises": { "type": "array" },
+        "dateStr": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "durationMinutes", "estimatedCalories", "totalSets", "totalReps", "targetMuscles", "exercises", "dateStr", "createdAt"]
+    },
+    "NutritionLog": {
+      "title": "NutritionLog",
+      "description": "Logged food entry or hydration record for daily macro tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateStr": { "type": "string", "maxLength": 20 },
+        "mealType": { "type": "string", "enum": ["Breakfast", "Lunch", "Evening Snack", "Pre-Workout", "Post-Workout", "Dinner", "Hydration"] },
+        "foodName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "servingLabel": { "type": "string", "maxLength": 64 },
+        "calories": { "type": "number" },
+        "proteinG": { "type": "number" },
+        "carbsG": { "type": "number" },
+        "fatsG": { "type": "number" },
+        "waterMl": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "dateStr", "mealType", "foodName", "calories", "proteinG", "carbsG", "fatsG", "waterMl", "createdAt"]
+    },
+    "BodyMeasurement": {
+      "title": "BodyMeasurement",
+      "description": "Body weight and measurement entry for Progress Intelligence.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateStr": { "type": "string", "maxLength": 20 },
+        "weightKg": { "type": "number" },
+        "waistCm": { "type": "number" },
+        "chestCm": { "type": "number" },
+        "armCm": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "dateStr", "weightKg", "createdAt"]
+    },
+    "CoachMessage": {
+      "title": "CoachMessage",
+      "description": "Conversational turn in the Gemini AI Fitness Coach thread.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "exercises": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "content", "createdAt"]
+    },
+    "WorkoutPlan": {
+      "title": "WorkoutPlan",
+      "description": "Personalized weekly training split schedule.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "splitType": { "type": "string", "maxLength": 64 },
+        "daysPerWeek": { "type": "number" },
+        "schedule": { "type": "array" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "splitType", "daysPerWeek", "schedule", "active", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user fitness profile, preferences, XP, and recovery state."
+    },
+    "/users/{userId}/workouts/{workoutId}": {
+      "schema": { "$ref": "#/entities/WorkoutLog" },
+      "description": "User's completed workout history."
+    },
+    "/users/{userId}/nutritionLogs/{logId}": {
+      "schema": { "$ref": "#/entities/NutritionLog" },
+      "description": "User's logged meals and hydration entries."
+    },
+    "/users/{userId}/measurements/{measurementId}": {
+      "schema": { "$ref": "#/entities/BodyMeasurement" },
+      "description": "User's body weight and measurement check-ins."
+    },
+    "/users/{userId}/coachMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/CoachMessage" },
+      "description": "User's AI Coach conversation history."
+    },
+    "/users/{userId}/plans/{planId}": {
+      "schema": { "$ref": "#/entities/WorkoutPlan" },
+      "description": "User's customized weekly workout splits."
+    }
+  }
+}

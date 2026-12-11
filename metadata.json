@@ -1,0 +1,6 @@
+{
+  "name": "GYMAIQ — AI Fitness Ecosystem",
+  "description": "Next-generation AI fitness coach, interactive 3D anatomy academy, live gym companion, pose-based Form IQ, and evidence-based nutrition platform.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
