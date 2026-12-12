@@ -13,7 +13,11 @@ import {
 } from '../../types/gym';
 import { InlineExerciseDemo3D } from '../three/InlineExerciseDemo3D';
 import { inferExerciseVisuals } from '../../utils/exerciseInference';
-import { buildOfflineDatabaseCoachResponse, formatExercisePrescription } from '../../utils/fitnessMath';
+import {
+  buildOfflineDatabaseCoachResponse,
+  formatExercisePrescription,
+  isHoldLikeExercise,
+} from '../../utils/fitnessMath';
 import { speakCue, stopSpeaking } from '../../utils/voiceFeedback';
 import {
   Activity,
@@ -97,6 +101,16 @@ function toInspectableExercise(
 ): Exercise {
   if (catalog) return catalog;
   const inferred = inferExerciseVisuals(ex.name, ex.targetMuscle);
+  const isHold = isHoldLikeExercise({
+    exerciseId: ex.exerciseId,
+    name: ex.name,
+    isHoldExercise: ex.isHoldExercise,
+    movementType: ex.movementType,
+  });
+  const countVal = isHold
+    ? Math.max(15, ex.durationSeconds || (ex.reps >= 10 ? ex.reps : 30))
+    : Math.max(1, ex.reps || 12);
+
   return {
     id: ex.exerciseId,
     name: ex.name,
@@ -109,10 +123,20 @@ function toInspectableExercise(
     goal: ['Build muscle'],
     difficulty: (ex.difficulty as Exercise['difficulty']) || 'Intermediate',
     startingPosition: `Set up safely with ${ex.equipment} and brace your core before starting.`,
-    correctMovement: `Perform ${ex.sets} sets of ${ex.reps} controlled reps focusing on ${ex.targetMuscle}.`,
-    setsReps: `${ex.sets} sets × ${ex.reps} reps`,
+    correctMovement: isHold
+      ? `Perform ${ex.sets || 3} sets of ${countVal}-second steady holds focusing on ${ex.targetMuscle}.`
+      : `Perform ${ex.sets || 3} sets of ${countVal} controlled reps focusing on ${ex.targetMuscle}.`,
+    setsReps: formatExercisePrescription({
+      name: ex.name,
+      sets: ex.sets || 3,
+      reps: countVal,
+      isHoldExercise: isHold,
+      durationSeconds: isHold ? countVal : undefined,
+      movementType: isHold ? 'hold' : 'reps',
+    }),
     defaultSets: ex.sets || 3,
-    defaultReps: ex.reps || 12,
+    defaultReps: countVal,
+    isHoldExercise: isHold,
     breathingTechnique: 'Exhale on the effort and inhale calmly on the return.',
     restSeconds: ex.restSeconds || 45,
     commonMistakes: [ex.commonMistake || 'Using momentum instead of steady muscle control.'],
@@ -290,6 +314,7 @@ export const AiCoachView: React.FC = () => {
       clearPendingCoachPrompt();
       void handleSend(prompt, false, exCtx);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingCoachPrompt]);
 
   const handleToggleVoiceInput = () => {
@@ -309,7 +334,6 @@ export const AiCoachView: React.FC = () => {
       rec.onresult = (ev) => {
         const transcript = ev.results?.[0]?.[0]?.transcript?.trim();
         if (transcript) {
-          // Place transcript in editable box so user can review/edit or hit Send
           setInput((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
           setVoiceNote('Transcript ready — edit if needed or tap Send.');
           inputRef.current?.focus();
@@ -369,15 +393,28 @@ export const AiCoachView: React.FC = () => {
     const items: WorkoutSessionExercise[] = (Array.isArray(exercises) ? exercises : []).map((ex) => {
       const catalog = lookupExerciseById(ex.exerciseId);
       const inferred = inferExerciseVisuals(ex.name, ex.targetMuscle);
+      const isHold = isHoldLikeExercise({
+        exerciseId: catalog?.id || ex.exerciseId,
+        name: ex.name,
+        isHoldExercise: ex.isHoldExercise ?? catalog?.isHoldExercise,
+        movementType: ex.movementType,
+      });
+      const repsVal = isHold
+        ? Math.max(15, ex.durationSeconds || (ex.reps >= 10 ? ex.reps : catalog?.defaultReps || 30))
+        : Math.max(1, ex.reps || catalog?.defaultReps || 10);
+
       return {
         exerciseId: catalog?.id || ex.exerciseId,
         name: ex.name,
         sets: ex.sets || 3,
-        reps: ex.reps || 10,
+        reps: repsVal,
         restSeconds: ex.restSeconds || 45,
         completedSets: 0,
         weightKg: (ex.equipment || '').toLowerCase().includes('bodyweight') ? 0 : 12,
         targetMuscle: catalog?.targetMuscle || inferred.muscleId,
+        movementType: isHold ? 'hold' : 'reps',
+        durationSeconds: isHold ? repsVal : undefined,
+        isHoldExercise: isHold,
       };
     });
     if (items.length === 0) return;
@@ -395,16 +432,16 @@ export const AiCoachView: React.FC = () => {
   return (
     <div className="space-y-4 pb-4">
       {/* HEADER + VOICE COACH & GEAR BAR */}
-      <div className="rounded-3xl bg-[#101722] dark:bg-[#1B2736] border border-white/10 text-[#F5F7FA] p-5 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+      <div className="rounded-3xl bg-[#0C111B] dark:bg-[#151D2B] border border-white/10 text-[#F5F7FA] p-5 flex flex-wrap items-center justify-between gap-3 shadow-lg">
         <div>
-          <div className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#C91F46] flex items-center gap-1.5">
+          <div className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#22D3EE] flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>GYMAIQ Personal Coach · Voice &amp; Chat</span>
+            <span>GYMAIQ Intelligence · Voice &amp; Chat</span>
           </div>
           <h1 className="font-display text-3xl sm:text-4xl font-bold uppercase leading-none mt-1">
             AI Coach
           </h1>
-          <p className="text-xs text-[#B5C1D0] mt-1.5">
+          <p className="text-xs text-[#94A3B8] mt-1.5">
             Mode: <strong className="text-[#F5F7FA]">{trainLocation}</strong> · Active gear:{' '}
             <strong className="text-[#F5F7FA]">
               {trainLocation === 'Home'
@@ -426,8 +463,8 @@ export const AiCoachView: React.FC = () => {
             }}
             className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-colors ${
               voiceCoachEnabled
-                ? 'bg-[#C91F46] text-white'
-                : 'bg-[#1B2736] dark:bg-[#101722] hover:bg-white/15 text-[#F5F7FA]'
+                ? 'bg-[#E11D48] text-white'
+                : 'bg-[#151D2B] dark:bg-[#0C111B] hover:bg-white/15 text-[#F5F7FA]'
             }`}
           >
             {voiceCoachEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
@@ -440,15 +477,15 @@ export const AiCoachView: React.FC = () => {
               setTrainSubMode('scanner');
               setActiveSection('train');
             }}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#1B2736] dark:bg-[#101722] hover:bg-white/15 border border-white/10 text-[#F5F7FA] text-xs font-extrabold cursor-pointer whitespace-nowrap flex items-center gap-1.5"
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#151D2B] dark:bg-[#0C111B] hover:bg-white/15 border border-white/10 text-[#F5F7FA] text-xs font-extrabold cursor-pointer whitespace-nowrap flex items-center gap-1.5"
           >
-            <Camera className="w-4 h-4 text-[#C91F46]" />
+            <Camera className="w-4 h-4 text-[#22D3EE]" />
             <span>Scan Gear</span>
           </button>
         </div>
       </div>
 
-      {/* WRAPPED QUICK PROMPTS (No clipping on 360px phones) */}
+      {/* WRAPPED QUICK PROMPTS */}
       <div className="flex flex-wrap items-center gap-2">
         {QUICK_PROMPTS.map((q) => (
           <button
@@ -456,7 +493,7 @@ export const AiCoachView: React.FC = () => {
             type="button"
             onClick={() => handleSend(q)}
             disabled={loading}
-            className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/10 hover:border-[#C91F46] text-xs font-bold text-left cursor-pointer transition-colors disabled:opacity-50"
+            className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 hover:border-[#22D3EE] text-xs font-bold text-left cursor-pointer transition-colors disabled:opacity-50"
           >
             {q}
           </button>
@@ -466,12 +503,12 @@ export const AiCoachView: React.FC = () => {
       {/* CONVERSATION FEED */}
       <div className="space-y-4 min-h-[250px]">
         {safeMessages.length === 0 && !loading ? (
-          <div className="p-6 sm:p-8 rounded-3xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/10 text-center space-y-2.5 shadow-sm">
-            <Sparkles className="w-7 h-7 text-[#C91F46] mx-auto" />
-            <h2 className="font-display text-2xl font-bold uppercase text-[#142131] dark:text-[#F5F7FA]">
+          <div className="p-6 sm:p-8 rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 text-center space-y-2.5 shadow-sm">
+            <Sparkles className="w-7 h-7 text-[#22D3EE] mx-auto" />
+            <h2 className="font-display text-2xl font-bold uppercase text-[#101828] dark:text-[#F5F7FA]">
               Ask Training, Nutrition, or Form
             </h2>
-            <p className="text-xs sm:text-sm text-[#4B5B70] dark:text-[#B5C1D0] max-w-md mx-auto leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#475569] dark:text-[#94A3B8] max-w-md mx-auto leading-relaxed">
               Type a question or use the mic to build home/gym workouts, adjust any exercise on follow-ups, and explore 3D form cues.
             </p>
           </div>
@@ -484,24 +521,24 @@ export const AiCoachView: React.FC = () => {
               <div
                 className={`max-w-[94%] sm:max-w-[82%] px-4 py-3 rounded-2xl text-sm leading-relaxed whitespace-pre-line ${
                   msg.role === 'user'
-                    ? 'bg-[#C91F46] text-white rounded-br-sm shadow-sm font-medium'
-                    : 'bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/10 rounded-bl-sm shadow-sm text-[#142131] dark:text-[#F5F7FA]'
+                    ? 'bg-[#E11D48] text-white rounded-br-sm shadow-sm font-medium'
+                    : 'bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 rounded-bl-sm shadow-sm text-[#101828] dark:text-[#F5F7FA]'
                 }`}
               >
                 {msg.content}
               </div>
 
               {msg.muscleFocus && MUSCLE_METADATA[msg.muscleFocus.muscleId] && (
-                <div className="w-full max-w-xl p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-[#C91F46]/35 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                <div className="w-full max-w-xl p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-[#22D3EE]/35 shadow-sm flex flex-wrap items-center justify-between gap-3">
                   <div className="space-y-1 min-w-0 flex-1">
-                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#C91F46] flex items-center gap-1.5">
+                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#22D3EE] flex items-center gap-1.5">
                       <Activity className="w-3.5 h-3.5" />
                       <span>Target Muscle · {MUSCLE_METADATA[msg.muscleFocus.muscleId].regionLabel}</span>
                     </div>
                     <div className="font-display text-xl font-bold uppercase">
                       {MUSCLE_METADATA[msg.muscleFocus.muscleId].name}
                     </div>
-                    <p className="text-xs text-[#4B5B70] dark:text-[#B5C1D0] leading-relaxed">
+                    <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
                       {msg.muscleFocus.reason || MUSCLE_METADATA[msg.muscleFocus.muscleId].anatomyFunction}
                     </p>
                   </div>
@@ -514,7 +551,7 @@ export const AiCoachView: React.FC = () => {
                         msg.muscleFocus!.muscleId as MuscleId
                       )
                     }
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#C91F46] hover:bg-[#a9193a] text-white text-xs font-extrabold cursor-pointer shrink-0 shadow-sm"
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold cursor-pointer shrink-0 shadow-sm"
                   >
                     View {muscleToRegion(msg.muscleFocus.muscleId as MuscleId)} Exercises
                   </button>
@@ -523,7 +560,7 @@ export const AiCoachView: React.FC = () => {
 
               {Array.isArray(msg.mealPlan) && msg.mealPlan.length > 0 && (
                 <div className="w-full space-y-3">
-                  <div className="text-xs font-extrabold uppercase tracking-wider text-[#C91F46] flex items-center gap-1.5 px-1">
+                  <div className="text-xs font-extrabold uppercase tracking-wider text-[#22D3EE] flex items-center gap-1.5 px-1">
                     <Utensils className="w-3.5 h-3.5" />
                     <span>Structured Meal Plan ({msg.mealPlan.length} Meals)</span>
                   </div>
@@ -531,10 +568,10 @@ export const AiCoachView: React.FC = () => {
                     {msg.mealPlan.map((meal, mIdx) => (
                       <div
                         key={`${meal.dishName}-${mIdx}`}
-                        className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/10 space-y-2.5 shadow-sm"
+                        className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 space-y-2.5 shadow-sm"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="px-2.5 py-1 rounded-lg bg-[#C91F46]/15 text-[#C91F46] text-[10px] font-extrabold uppercase">
+                          <span className="px-2.5 py-1 rounded-lg bg-[#E11D48]/15 text-[#E11D48] text-[10px] font-extrabold uppercase">
                             {meal.mealType}
                           </span>
                           <span className="font-mono-tabular text-xs font-extrabold">
@@ -546,26 +583,26 @@ export const AiCoachView: React.FC = () => {
                           <div className="font-display text-xl font-bold uppercase leading-tight">
                             {meal.dishName}
                           </div>
-                          <div className="text-xs text-[#4B5B70] dark:text-[#B5C1D0] mt-0.5">
+                          <div className="text-xs text-[#475569] dark:text-[#94A3B8] mt-0.5">
                             {meal.portionDescription}
                           </div>
                         </div>
 
                         <div className="grid grid-cols-3 gap-2 text-center">
-                          <div className="p-2 rounded-xl bg-[#F1F4F8] dark:bg-[#101722]">
-                            <div className="text-[10px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Protein</div>
-                            <div className="font-mono-tabular text-xs font-extrabold text-[#C91F46]">
+                          <div className="p-2 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B]">
+                            <div className="text-[10px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Protein</div>
+                            <div className="font-mono-tabular text-xs font-extrabold text-[#10D98A]">
                               {meal.estimatedProteinG}g
                             </div>
                           </div>
-                          <div className="p-2 rounded-xl bg-[#F1F4F8] dark:bg-[#101722]">
-                            <div className="text-[10px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Carbs</div>
+                          <div className="p-2 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B]">
+                            <div className="text-[10px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Carbs</div>
                             <div className="font-mono-tabular text-xs font-extrabold">
                               {meal.estimatedCarbsG}g
                             </div>
                           </div>
-                          <div className="p-2 rounded-xl bg-[#F1F4F8] dark:bg-[#101722]">
-                            <div className="text-[10px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Fats</div>
+                          <div className="p-2 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B]">
+                            <div className="text-[10px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Fats</div>
                             <div className="font-mono-tabular text-xs font-extrabold">
                               {meal.estimatedFatsG}g
                             </div>
@@ -576,8 +613,8 @@ export const AiCoachView: React.FC = () => {
                   </div>
 
                   {msg.hydrationTip && (
-                    <div className="p-3 rounded-2xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/10 text-xs flex items-center gap-2">
-                      <Droplets className="w-4 h-4 text-[#C91F46] shrink-0" />
+                    <div className="p-3 rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 text-xs flex items-center gap-2">
+                      <Droplets className="w-4 h-4 text-[#22D3EE] shrink-0" />
                       <span>
                         <span className="font-extrabold">Hydration:</span> {msg.hydrationTip}
                       </span>
@@ -589,13 +626,13 @@ export const AiCoachView: React.FC = () => {
               {Array.isArray(msg.exercises) && msg.exercises.length > 0 && (
                 <div className="w-full space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-[#C91F46]">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-[#22D3EE]">
                       Workout Exercises ({msg.exercises.length})
                     </span>
                     <button
                       type="button"
                       onClick={() => handleStartCoachRoutine(msg.exercises!)}
-                      className="min-h-[44px] px-4 py-2 rounded-xl bg-[#C91F46] hover:bg-[#a9193a] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-sm"
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-sm"
                     >
                       <Play className="w-3.5 h-3.5 fill-current" />
                       <span>Start This Workout</span>
@@ -607,11 +644,20 @@ export const AiCoachView: React.FC = () => {
                       const catalog = lookupExerciseById(ex.exerciseId);
                       const inferred = inferExerciseVisuals(ex.name, ex.targetMuscle);
                       const inspectable = toInspectableExercise(ex, catalog);
+                      const prescription = formatExercisePrescription({
+                        exerciseId: ex.exerciseId,
+                        name: ex.name,
+                        sets: ex.sets || 3,
+                        reps: ex.reps || 10,
+                        durationSeconds: ex.durationSeconds,
+                        movementType: ex.movementType,
+                        isHoldExercise: ex.isHoldExercise ?? catalog?.isHoldExercise,
+                      });
 
                       return (
                         <div
                           key={`${ex.exerciseId}-${idx}`}
-                          className="p-4 rounded-3xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/10 space-y-3 shadow-sm"
+                          className="p-4 rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 space-y-3 shadow-sm"
                         >
                           <InlineExerciseDemo3D
                             animationKey={catalog?.animationKey || inferred.animationKey}
@@ -623,7 +669,7 @@ export const AiCoachView: React.FC = () => {
                           />
 
                           <div>
-                            <div className="text-xs font-bold text-[#C91F46] capitalize">
+                            <div className="text-xs font-bold text-[#22D3EE] capitalize">
                               {ex.targetMuscle} · {ex.equipment}
                             </div>
                             <div className="font-display text-2xl font-bold uppercase leading-tight mt-0.5">
@@ -632,24 +678,20 @@ export const AiCoachView: React.FC = () => {
                           </div>
 
                           <div className="grid grid-cols-2 gap-2">
-                            <div className="p-2.5 rounded-xl bg-[#C91F46]/10 border border-[#C91F46]/25">
-                              <div className="text-[10px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0] flex items-center gap-1">
-                                <Repeat className="w-3 h-3 text-[#C91F46]" /> Prescription
+                            <div className="p-2.5 rounded-xl bg-[#E11D48]/10 border border-[#E11D48]/25">
+                              <div className="text-[10px] font-bold uppercase text-[#475569] dark:text-[#94A3B8] flex items-center gap-1">
+                                <Repeat className="w-3 h-3 text-[#E11D48]" /> Prescription
                               </div>
-                              <div className="text-xs font-extrabold text-[#C91F46] mt-0.5">
-                                {formatExercisePrescription({
-                                  sets: ex.sets || 3,
-                                  reps: ex.reps || 10,
-                                  isHoldExercise: catalog?.isHoldExercise,
-                                })}
+                              <div className="text-xs font-extrabold text-[#E11D48] font-mono-tabular mt-0.5">
+                                {prescription}
                               </div>
                             </div>
 
-                            <div className="p-2.5 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] border border-black/[0.06] dark:border-white/[0.08]">
-                              <div className="text-[10px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0] flex items-center gap-1">
-                                <Clock className="w-3 h-3 text-[#C91F46]" /> Rest Time
+                            <div className="p-2.5 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] border border-black/[0.06] dark:border-white/[0.08]">
+                              <div className="text-[10px] font-bold uppercase text-[#475569] dark:text-[#94A3B8] flex items-center gap-1">
+                                <Clock className="w-3 h-3 text-[#22D3EE]" /> Rest Time
                               </div>
-                              <div className="text-xs font-extrabold mt-0.5">
+                              <div className="text-xs font-extrabold font-mono-tabular mt-0.5">
                                 {ex.restSeconds || 45} sec
                               </div>
                             </div>
@@ -661,7 +703,7 @@ export const AiCoachView: React.FC = () => {
                               onClick={() => openExerciseDemo(inspectable)}
                               className="min-h-[44px] px-3 py-2 rounded-xl bg-black/[0.05] dark:bg-white/[0.08] hover:bg-black/10 dark:hover:bg-white/15 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                             >
-                              <Info className="w-3.5 h-3.5 text-[#C91F46]" />
+                              <Info className="w-3.5 h-3.5 text-[#E11D48]" />
                               <span>Form Details</span>
                             </button>
 
@@ -672,7 +714,7 @@ export const AiCoachView: React.FC = () => {
                               className="min-h-[44px] px-3 py-2 rounded-xl bg-black/[0.05] dark:bg-white/[0.08] hover:bg-black/10 dark:hover:bg-white/15 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                             >
                               <RefreshCw
-                                className={`w-3.5 h-3.5 text-[#C91F46] ${
+                                className={`w-3.5 h-3.5 text-[#22D3EE] ${
                                   swappingId === ex.exerciseId ? 'animate-spin' : ''
                                 }`}
                               />
@@ -692,8 +734,8 @@ export const AiCoachView: React.FC = () => {
         {/* STREAMING ASSISTANT BUBBLE */}
         {loading && (
           <div className="flex flex-col items-start space-y-2">
-            <div className="max-w-[94%] sm:max-w-[82%] px-4 py-3 rounded-2xl rounded-bl-sm bg-[#FFFFFF] dark:bg-[#1B2736] border border-[#C91F46]/40 shadow-sm space-y-2">
-              <div className="flex items-center justify-between gap-4 text-[11px] font-extrabold uppercase tracking-wider text-[#C91F46]">
+            <div className="max-w-[94%] sm:max-w-[82%] px-4 py-3 rounded-2xl rounded-bl-sm bg-[#FFFFFF] dark:bg-[#151D2B] border border-[#22D3EE]/40 shadow-sm space-y-2">
+              <div className="flex items-center justify-between gap-4 text-[11px] font-extrabold uppercase tracking-wider text-[#22D3EE]">
                 <span className="flex items-center gap-1.5">
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   <span>{streamingText ? 'Coach Responding...' : 'Thinking...'}</span>
@@ -701,7 +743,7 @@ export const AiCoachView: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleStopStreaming}
-                  className="px-2.5 py-1 rounded-md bg-black/5 dark:bg-white/10 text-[#4B5B70] dark:text-[#B5C1D0] hover:text-[#C91F46] flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-1 rounded-md bg-black/5 dark:bg-white/10 text-[#475569] dark:text-[#94A3B8] hover:text-[#E11D48] flex items-center gap-1 cursor-pointer"
                 >
                   <Square className="w-2.5 h-2.5 fill-current" /> Stop
                 </button>
@@ -717,7 +759,7 @@ export const AiCoachView: React.FC = () => {
 
         {/* ERROR + RETRY + EXPLICIT OFFLINE FALLBACK */}
         {errorMsg && (
-          <div className="p-4 rounded-2xl bg-[#C91F46]/10 border border-[#C91F46]/35 text-xs text-[#C91F46] space-y-3">
+          <div className="p-4 rounded-2xl bg-[#E11D48]/10 border border-[#E11D48]/35 text-xs text-[#E11D48] space-y-3">
             <div className="flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span className="font-semibold leading-relaxed">{errorMsg}</span>
@@ -727,7 +769,7 @@ export const AiCoachView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleSend(lastFailedPrompt, true)}
-                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#C91F46] hover:bg-[#a9193a] text-white font-extrabold cursor-pointer flex items-center gap-1.5"
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white font-extrabold cursor-pointer flex items-center gap-1.5"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Retry</span>
@@ -736,9 +778,9 @@ export const AiCoachView: React.FC = () => {
               <button
                 type="button"
                 onClick={handleOfflineDatabaseFallback}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-black/10 dark:bg-white/10 hover:bg-black/15 dark:hover:bg-white/15 text-[#142131] dark:text-[#F5F7FA] font-extrabold cursor-pointer flex items-center gap-1.5"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-black/10 dark:bg-white/10 hover:bg-black/15 dark:hover:bg-white/15 text-[#101828] dark:text-[#F5F7FA] font-extrabold cursor-pointer flex items-center gap-1.5"
               >
-                <Database className="w-3.5 h-3.5 text-[#C91F46]" />
+                <Database className="w-3.5 h-3.5 text-[#E11D48]" />
                 <span>Offline Database Routine / Meal</span>
               </button>
             </div>
@@ -749,18 +791,18 @@ export const AiCoachView: React.FC = () => {
       </div>
 
       {voiceNote && (
-        <div className="text-xs font-bold text-[#C4F451] bg-[#1B2736] px-3 py-2 rounded-xl border border-white/10">
+        <div className="text-xs font-bold text-[#C6F432] bg-[#151D2B] px-3 py-2 rounded-xl border border-white/10">
           {voiceNote}
         </div>
       )}
 
-      {/* INPUT BAR + VOICE MIC (#C4F451 WHEN ACTIVE) */}
+      {/* INPUT BAR + VOICE MIC */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           void handleSend();
         }}
-        className="sticky bottom-20 md:bottom-4 z-20 flex items-center gap-2 p-2 rounded-2xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/15 dark:border-white/15 shadow-xl"
+        className="sticky bottom-20 md:bottom-4 z-20 flex items-center gap-2 p-2 rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/15 dark:border-white/15 shadow-xl"
       >
         {speechSupported && (
           <button
@@ -771,8 +813,8 @@ export const AiCoachView: React.FC = () => {
             aria-label={listening ? 'Stop listening' : 'Speak to AI Coach'}
             className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center cursor-pointer shrink-0 transition-colors ${
               listening
-                ? 'bg-[#C4F451] text-[#142131]'
-                : 'bg-black/[0.05] dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/15 text-[#C91F46]'
+                ? 'bg-[#C6F432] text-[#101828]'
+                : 'bg-black/[0.05] dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/15 text-[#22D3EE]'
             }`}
           >
             {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
@@ -785,13 +827,13 @@ export const AiCoachView: React.FC = () => {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder={listening ? 'Listening... speak your question' : 'Ask workouts, abs, meals, or form...'}
-          className="flex-1 bg-transparent px-2 py-2.5 text-sm outline-none min-w-0 text-[#142131] dark:text-[#F5F7FA]"
+          className="flex-1 bg-transparent px-2 py-2.5 text-sm outline-none min-w-0 text-[#101828] dark:text-[#F5F7FA]"
         />
 
         <button
           type="submit"
           disabled={loading || !input.trim()}
-          className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-[#C91F46] hover:bg-[#a9193a] disabled:opacity-40 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-sm"
+          className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-[#E11D48] hover:bg-[#be123c] disabled:opacity-40 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-sm"
         >
           <Send className="w-4 h-4" />
           <span className="hidden sm:inline">Send</span>

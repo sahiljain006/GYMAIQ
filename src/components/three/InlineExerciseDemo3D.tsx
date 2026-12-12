@@ -74,7 +74,8 @@ export function getExerciseCameraSpec(key: ExerciseAnimationKey) {
     key === 'crunch' ||
     key === 'lying_leg_raise' ||
     key === 'hip_thrust' ||
-    key === 'glute_bridge'
+    key === 'glute_bridge' ||
+    key === 'prone_y_row'
   ) {
     return { baseAngle: 1.24, sway: 0.12, camY: 0.84, lookY: 0.34, dist: 2.68 };
   }

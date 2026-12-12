@@ -3,7 +3,7 @@ import { useGym } from '../context/GymContext';
 import { Exercise } from '../types/gym';
 import { InlineExerciseDemo3D } from './three/InlineExerciseDemo3D';
 import { inferExerciseVisuals } from '../utils/exerciseInference';
-import { formatExercisePrescription } from '../utils/fitnessMath';
+import { formatExercisePrescription, isHoldLikeExercise } from '../utils/fitnessMath';
 import { ChevronRight } from 'lucide-react';
 
 interface ExercisePanelCardProps {
@@ -12,6 +12,9 @@ interface ExercisePanelCardProps {
     name: string;
     sets: number;
     reps: number;
+    durationSeconds?: number;
+    movementType?: 'reps' | 'hold';
+    isHoldExercise?: boolean;
     restSeconds: number;
     equipment: string;
     targetMuscle: string;
@@ -32,9 +35,24 @@ export const ExercisePanelCard: React.FC<ExercisePanelCardProps> = ({
   const { theme, openExerciseDemo, startQuickWorkout } = useGym();
 
   const title = exercise?.name || custom?.name || 'Exercise';
+  const customIsHold = custom
+    ? isHoldLikeExercise({
+        name: custom.name,
+        isHoldExercise: custom.isHoldExercise,
+        movementType: custom.movementType,
+      })
+    : false;
+
   const prescription = exercise
     ? formatExercisePrescription(exercise)
-    : `${custom?.reps ?? 10} reps per set · ${custom?.sets ?? 3} sets`;
+    : formatExercisePrescription({
+        name: title,
+        sets: custom?.sets ?? 3,
+        reps: custom?.reps ?? 10,
+        durationSeconds: custom?.durationSeconds,
+        movementType: custom?.movementType,
+        isHoldExercise: customIsHold,
+      });
 
   const equipmentLabel = bodyweightOnly
     ? 'Bodyweight'
@@ -58,17 +76,23 @@ export const ExercisePanelCard: React.FC<ExercisePanelCardProps> = ({
         ? 'Home'
         : 'Gym';
     if (custom) {
+      const holdSecs = customIsHold
+        ? Math.max(15, custom.durationSeconds || custom.reps || 30)
+        : undefined;
       startQuickWorkout(
         [
           {
             exerciseId: `custom-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
             name: title,
             sets: custom.sets,
-            reps: custom.reps,
+            reps: holdSecs ?? custom.reps,
             restSeconds: custom.restSeconds,
             completedSets: 0,
             weightKg: location === 'Home' ? 0 : 10,
             targetMuscle: targetMuscleId,
+            movementType: customIsHold ? 'hold' : 'reps',
+            durationSeconds: holdSecs,
+            isHoldExercise: customIsHold,
           },
         ],
         `${title} Session`,
@@ -83,7 +107,7 @@ export const ExercisePanelCard: React.FC<ExercisePanelCardProps> = ({
       <button
         type="button"
         onClick={handleOpenDemo}
-        className="w-full min-h-[84px] text-left rounded-2xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/[0.08] p-2.5 sm:p-3 flex items-center gap-3 shadow-sm hover:border-[#C91F46]/60 transition-colors cursor-pointer group"
+        className="w-full min-h-[84px] text-left rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] p-2.5 sm:p-3 flex items-center gap-3 shadow-sm hover:border-[#E11D48]/60 transition-colors cursor-pointer group"
       >
         <InlineExerciseDemo3D
           animationKey={animationKey}
@@ -96,18 +120,18 @@ export const ExercisePanelCard: React.FC<ExercisePanelCardProps> = ({
         />
 
         <div className="min-w-0 flex-1 space-y-1">
-          <h3 className="font-display text-lg sm:text-xl font-bold uppercase tracking-tight leading-snug text-[#142131] dark:text-[#F5F7FA] group-hover:text-[#C91F46] transition-colors">
+          <h3 className="font-display text-lg sm:text-xl font-bold uppercase tracking-tight leading-snug text-[#101828] dark:text-[#F5F7FA] group-hover:text-[#E11D48] transition-colors">
             {title}
           </h3>
-          <div className="text-xs font-medium text-[#4B5B70] dark:text-[#B5C1D0] truncate">
+          <div className="text-xs font-medium text-[#475569] dark:text-[#94A3B8] truncate">
             {equipmentLabel}
           </div>
-          <div className="text-[11px] font-semibold text-[#C91F46]">
+          <div className="text-[11px] font-semibold text-[#E11D48] font-mono-tabular">
             {prescription}
           </div>
         </div>
 
-        <ChevronRight className="w-5 h-5 text-[#4B5B70] dark:text-[#B5C1D0] group-hover:text-[#C91F46] shrink-0" />
+        <ChevronRight className="w-5 h-5 text-[#475569] dark:text-[#94A3B8] group-hover:text-[#E11D48] shrink-0" />
       </button>
     );
   }
@@ -116,7 +140,7 @@ export const ExercisePanelCard: React.FC<ExercisePanelCardProps> = ({
     <button
       type="button"
       onClick={handleOpenDemo}
-      className="w-full text-left rounded-2xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/[0.08] p-3 flex flex-col justify-between space-y-2.5 shadow-sm hover:border-[#C91F46]/60 transition-colors cursor-pointer group"
+      className="w-full text-left rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] p-3 flex flex-col justify-between space-y-2.5 shadow-sm hover:border-[#E11D48]/60 transition-colors cursor-pointer group"
     >
       <InlineExerciseDemo3D
         animationKey={animationKey}
@@ -128,12 +152,12 @@ export const ExercisePanelCard: React.FC<ExercisePanelCardProps> = ({
         heightClass="h-40 sm:h-44 w-full"
       />
       <div className="space-y-1">
-        <h3 className="font-display text-lg font-bold uppercase tracking-tight leading-snug text-[#142131] dark:text-[#F5F7FA] group-hover:text-[#C91F46] transition-colors">
+        <h3 className="font-display text-lg font-bold uppercase tracking-tight leading-snug text-[#101828] dark:text-[#F5F7FA] group-hover:text-[#E11D48] transition-colors">
           {title}
         </h3>
-        <div className="text-xs text-[#4B5B70] dark:text-[#B5C1D0] flex items-center justify-between gap-2">
+        <div className="text-xs text-[#475569] dark:text-[#94A3B8] flex items-center justify-between gap-2">
           <span className="truncate">{equipmentLabel}</span>
-          <span className="font-semibold text-[#C91F46] shrink-0">{prescription}</span>
+          <span className="font-semibold text-[#E11D48] font-mono-tabular shrink-0">{prescription}</span>
         </div>
       </div>
     </button>

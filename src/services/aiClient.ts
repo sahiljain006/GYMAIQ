@@ -20,6 +20,9 @@ export interface EquipmentScanExercise {
   name: string;
   sets: number;
   reps: number;
+  durationSeconds?: number;
+  movementType?: 'reps' | 'hold';
+  isHoldExercise?: boolean;
   restSeconds: number;
   equipment: string;
   targetMuscle: string;
@@ -44,6 +47,9 @@ export interface BodyPartMoreExercise {
   name: string;
   sets: number;
   reps: number;
+  durationSeconds?: number;
+  movementType?: 'reps' | 'hold';
+  isHoldExercise?: boolean;
   restSeconds: number;
   equipment: string;
   difficulty: string;

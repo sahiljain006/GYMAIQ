@@ -295,7 +295,10 @@ function formatGeminiError(error: unknown, featureLabel: string): { status: numb
 }
 
 const COMPACT_EXERCISE_LIST = EXERCISES.map(
-  (ex) => `${ex.id} | ${ex.name} | ${ex.bodyPart} (${ex.targetMuscle}) | ${ex.equipment.join('/')}`
+  (ex) =>
+    `${ex.id} | ${ex.name} | ${ex.bodyPart} (${ex.targetMuscle}) | ${ex.equipment.join('/')}${
+      ex.isHoldExercise ? ` | HOLD (${ex.defaultReps}s)` : ''
+    }`
 ).join('\n');
 
 const VERIFIED_FOOD_SUMMARY = FOOD_DATABASE.map((f) => ({
@@ -315,6 +318,25 @@ function safeString(val: unknown, maxLen = 1000): string {
   return val.trim().slice(0, maxLen);
 }
 
+function shouldAllowNutritionOutput(
+  message: string,
+  history: Array<{ role?: unknown; content?: unknown }> = []
+): boolean {
+  const nutritionRegex =
+    /\b(eat|food|meal|meals|diet|protein|calori|carb|fat|macro|nutrition|breakfast|lunch|dinner|snack|hydrat|water|paneer|dal|rajma|chicken|egg|vegetarian|vegan|weight\s*gain|weight\s*loss|cut|bulk|pre[-\s]?workout\s*meal|post[-\s]?workout\s*meal)\b/i;
+  if (nutritionRegex.test(message)) return true;
+  // Allow follow-up modifications (e.g. "Make it vegetarian") if recent context discussed food
+  const isShortFollowUp = message.trim().split(/\s+/).length <= 12;
+  if (isShortFollowUp) {
+    const recentText = history
+      .slice(-3)
+      .map((h) => (typeof h?.content === 'string' ? h.content : ''))
+      .join(' ');
+    if (nutritionRegex.test(recentText)) return true;
+  }
+  return false;
+}
+
 function normalizeStructuredExercises(items: unknown) {
   if (!Array.isArray(items)) return [];
   const byId = new Map(EXERCISES.map((e) => [e.id, e]));
@@ -330,10 +352,31 @@ function normalizeStructuredExercises(items: unknown) {
     if (!catalog) continue;
     if (seen.has(catalog.id)) continue;
     seen.add(catalog.id);
+    const isHold = Boolean(catalog.isHoldExercise);
     const sets =
       typeof item.sets === 'number' && item.sets >= 1 && item.sets <= 8 ? Math.round(item.sets) : catalog.defaultSets;
-    const reps =
-      typeof item.reps === 'number' && item.reps >= 1 && item.reps <= 60 ? Math.round(item.reps) : catalog.defaultReps;
+
+    let reps: number;
+    let durationSeconds: number | undefined;
+    if (isHold) {
+      const candidateDuration =
+        typeof item.durationSeconds === 'number' && item.durationSeconds >= 10
+          ? item.durationSeconds
+          : typeof item.reps === 'number' && item.reps >= 10
+            ? item.reps
+            : catalog.defaultReps;
+      durationSeconds = Math.max(15, Math.min(180, Math.round(candidateDuration || catalog.defaultReps || 30)));
+      reps = durationSeconds;
+    } else {
+      const candidateReps =
+        typeof item.reps === 'number'
+          ? item.reps
+          : typeof item.repetitions === 'number'
+            ? item.repetitions
+            : catalog.defaultReps;
+      reps = Math.max(4, Math.min(40, Math.round(candidateReps || catalog.defaultReps || 10)));
+    }
+
     const restSeconds =
       typeof item.restSeconds === 'number' && item.restSeconds >= 15 && item.restSeconds <= 300
         ? Math.round(item.restSeconds)
@@ -350,8 +393,11 @@ function normalizeStructuredExercises(items: unknown) {
     result.push({
       exerciseId: catalog.id,
       name: catalog.name,
+      movementType: isHold ? ('hold' as const) : ('reps' as const),
       sets,
       reps,
+      repetitions: reps,
+      ...(isHold ? { durationSeconds, isHoldExercise: true } : { isHoldExercise: false }),
       restSeconds,
       difficulty: catalog.difficulty,
       equipment: catalog.equipment[0] || 'Bodyweight',
@@ -632,8 +678,10 @@ followed by a single valid JSON object with:
 }
 
 RULES:
-- For workout requests or follow-up adjustments (e.g., "Make the second exercise easier"): read HISTORY carefully so your updated "recommendedExercises" keeps unaffected exercises and modifies/swaps ONLY the requested slot.
+- For workout requests or follow-up adjustments (e.g., "Make it easier", "Make the second exercise easier", "Only 15 minutes"): read CONVERSATION HISTORY carefully so your updated "recommendedExercises" preserves unaffected exercises and adjusts ONLY what the user requested.
+- TIMED HOLD RULE: For any exercise marked "HOLD (Xs)" in CATALOG (such as forearm-plank, side-plank-hold, bodyweight-forearm-hold), output "movementType": "hold", "durationSeconds": 20..60 (realistic seconds, e.g. 30 or 45), and set "reps" equal to those hold seconds — NEVER output 1 for a hold!
 - STRICT EQUIPMENT RULE: ONLY select "exerciseId" from CATALOG that the user can perform with their location/equipment (if home with no equipment, strictly choose Bodyweight / No equipment moves; if multi-equipment move needs Bench + Dumbbells, ensure user has all listed gear).
+- NUTRITION STRICTNESS: Populate "mealPlan" ONLY when the user explicitly asks about diet, meals, protein, calories, nutrition, or food. For exercise-only or workout-only prompts, ALWAYS set "mealPlan": [].
 - For nutrition/diet/meal/protein/calorie requests: respect DIET and ALLERGIES, populate 1-4 balanced items in "mealPlan" grounded in FOODS.
 - For muscle anatomy / body-part requests: populate "muscleFocus" using ONLY one of: ${Array.from(VALID_MUSCLE_IDS).join(', ')}.
 - Leave unused arrays empty []. Never invent exerciseIds not in CATALOG.
@@ -711,10 +759,13 @@ USER QUESTION: ${message}`;
       }
 
       const exercises = normalizeStructuredExercises(parsedJson.recommendedExercises);
-      const mealPlan = normalizeMealPlan(parsedJson.mealPlan);
+      const allowNutrition = shouldAllowNutritionOutput(message, conversationHistory);
+      const mealPlan = allowNutrition ? normalizeMealPlan(parsedJson.mealPlan) : [];
       const muscleFocus = normalizeMuscleFocus(parsedJson.muscleFocus);
       const hydrationTip =
-        typeof parsedJson.hydrationTip === 'string' ? parsedJson.hydrationTip.trim().slice(0, 180) : '';
+        allowNutrition && typeof parsedJson.hydrationTip === 'string'
+          ? parsedJson.hydrationTip.trim().slice(0, 180)
+          : '';
       const safetyNote =
         typeof parsedJson.safetyNote === 'string' ? parsedJson.safetyNote.trim().slice(0, 180) : '';
 
@@ -765,9 +816,11 @@ USER QUESTION: ${message}`;
 RULES:
 1. Give fast, direct, actionable coaching in 2-4 crisp plain sentences. Never promise guaranteed timelines.
 2. When exercises apply, pick 2-5 matching IDs ONLY from CATALOG ("id | name | muscle | equipment") strictly respecting USER GEAR and location.
-3. For follow-up adjustments (like making an exercise easier), refer to CONVERSATION HISTORY and adjust only the requested exercise.
-4. When diet/nutrition/meal planning applies, respect DIET and ALLERGIES, populate "mealPlan" grounded in FOODS, and include "hydrationTip".
-5. When a specific muscle group or anatomy question is asked, set "muscleFocus" using ONLY one of: ${Array.from(VALID_MUSCLE_IDS).join(', ')}.
+3. For timed HOLD exercises marked "HOLD (Xs)" in CATALOG (like forearm-plank, side-plank-hold, bodyweight-forearm-hold), set "reps" and "durationSeconds" to realistic seconds (e.g. 30 or 45), NEVER 1.
+4. For follow-up adjustments (like making an exercise easier or shorter), refer to CONVERSATION HISTORY and adjust only the requested exercise.
+5. ONLY populate "mealPlan" if the user explicitly asks about food, diet, meals, protein, or calories; for workout-only questions, set "mealPlan": [].
+6. When diet/nutrition applies, respect DIET and ALLERGIES, populate "mealPlan" grounded in FOODS, and include "hydrationTip".
+7. When a specific muscle group or anatomy question is asked, set "muscleFocus" using ONLY one of: ${Array.from(VALID_MUSCLE_IDS).join(', ')}.
 
 CATALOG:
 ${COMPACT_EXERCISE_LIST}
@@ -852,14 +905,16 @@ QUESTION: ${message}`;
         safetyNote?: string;
       }>(response.text);
       const exercises = normalizeStructuredExercises(parsed.recommendedExercises);
-      const mealPlan = normalizeMealPlan(parsed.mealPlan);
+      const allowNutrition = shouldAllowNutritionOutput(message, conversationHistory);
+      const mealPlan = allowNutrition ? normalizeMealPlan(parsed.mealPlan) : [];
       const muscleFocus = normalizeMuscleFocus(parsed.muscleFocus);
 
       res.json({
         reply: parsed.reply || 'Here is a targeted recommendation based on your setup.',
         exercises,
         mealPlan,
-        hydrationTip: typeof parsed.hydrationTip === 'string' ? parsed.hydrationTip : '',
+        hydrationTip:
+          allowNutrition && typeof parsed.hydrationTip === 'string' ? parsed.hydrationTip : '',
         muscleFocus,
         safetyNote: parsed.safetyNote || '',
       });

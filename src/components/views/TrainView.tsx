@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { lookupExerciseById, useGym } from '../../context/GymContext';
 import { EXERCISES } from '../../data/exercises';
+import { lookupExerciseById, useGym } from '../../context/GymContext';
 import { DifficultyLevel, MuscleRegion } from '../../types/gym';
 import { ExerciseStage3D } from '../three/ExerciseStage3D';
 import { ExercisePanelCard } from '../ExercisePanelCard';
@@ -10,6 +10,7 @@ import {
   estimateSetDurationSeconds,
   formatExercisePrescription,
   generateQuickDurationWorkout,
+  isHoldLikeExercise,
   matchesEquipmentRequirements,
   matchesMuscleRegion,
 } from '../../utils/fitnessMath';
@@ -20,6 +21,7 @@ import {
   triggerHaptic,
 } from '../../utils/voiceFeedback';
 import {
+  AlertCircle,
   ArrowLeft,
   Award,
   Camera,
@@ -32,10 +34,13 @@ import {
   Loader2,
   Pause,
   Play,
+  RotateCcw,
   Search,
   SkipForward,
   SlidersHorizontal,
   Sparkles,
+  SunMedium,
+  Timer,
   Trash2,
   Volume2,
   VolumeX,
@@ -43,20 +48,43 @@ import {
   Zap,
 } from 'lucide-react';
 
-const EQUIPMENT_GROUPS: Array<{ label: string; items: string[] }> = [
+const EQUIPMENT_GROUPS: Array<{ label: string; items: string[]; isCardio?: boolean }> = [
   {
     label: 'Free weights',
     items: ['Barbell', 'Dumbbells', 'Kettlebells'],
   },
   {
-    label: 'Machines and cables',
-    items: ['Cable machine', 'Smith machine', 'Lat pulldown machine', 'Leg press'],
+    label: 'Benches and racks',
+    items: ['Bench'],
   },
   {
-    label: 'Accessories',
-    items: ['Bench', 'Pull-up bar', 'Resistance bands', 'Hand gripper'],
+    label: 'Cable machines',
+    items: ['Cable machine', 'Lat pulldown machine'],
+  },
+  {
+    label: 'Strength machines',
+    items: ['Smith machine', 'Leg press'],
+  },
+  {
+    label: 'Bodyweight stations',
+    items: ['Pull-up bar', 'Bodyweight'],
+  },
+  {
+    label: 'Resistance equipment',
+    items: ['Resistance bands', 'Hand gripper'],
+  },
+  {
+    label: 'Cardio equipment',
+    items: ['Treadmill', 'Stationary Bike', 'Rowing Machine'],
+    isCardio: true,
   },
 ];
+
+const CARDIO_EQUIPMENT_ITEMS = new Set(['Treadmill', 'Stationary Bike', 'Rowing Machine']);
+
+interface WakeLockSentinelLike {
+  release: () => Promise<void>;
+}
 
 export const TrainView: React.FC = () => {
   const {
@@ -80,6 +108,7 @@ export const TrainView: React.FC = () => {
     setRestTimer,
     updateActiveWorkout,
     discardActiveWorkout,
+    getWorkoutCompletionSummary,
     completeActiveWorkout,
     voiceCoachEnabled,
     setVoiceCoachEnabled,
@@ -101,8 +130,24 @@ export const TrainView: React.FC = () => {
   // Live Workout clocks derived from persistent ActiveWorkoutSession timestamps
   const [elapsedSec, setElapsedSec] = useState<number>(0);
   const [restRemaining, setRestRemaining] = useState<number>(0);
+  const [pausedRestRemainingSec, setPausedRestRemainingSec] = useState<number | null>(null);
   const restArmedRef = useRef<boolean>(false);
   const [savingWorkout, setSavingWorkout] = useState<boolean>(false);
+
+  // Hold Countdown Timer State
+  const [holdRemaining, setHoldRemaining] = useState<number>(0);
+  const [holdRunning, setHoldRunning] = useState<boolean>(false);
+
+  // Custom Finish Workout Confirmation Modal
+  const [finishModalOpen, setFinishModalOpen] = useState<boolean>(false);
+
+  // Screen Wake Lock State
+  const [wakeLockSupported] = useState<boolean>(
+    () => typeof navigator !== 'undefined' && 'wakeLock' in navigator
+  );
+  const [wakeLockActive, setWakeLockActive] = useState<boolean>(false);
+  const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
+
   const prevInspectedRef = useRef(inspectedExercise);
 
   // Save/restore scroll position across exercise inspect modal
@@ -129,6 +174,57 @@ export const TrainView: React.FC = () => {
     });
   }, [gearModalOpen, registerBackDismissHandler]);
 
+  useEffect(() => {
+    return registerBackDismissHandler('train-finish-modal', () => {
+      if (finishModalOpen) {
+        setFinishModalOpen(false);
+        return true;
+      }
+      return false;
+    });
+  }, [finishModalOpen, registerBackDismissHandler]);
+
+  // Clean up Wake Lock on unmount or leaving live workout
+  useEffect(() => {
+    if (trainSubMode !== 'live' || !activeWorkout) {
+      if (wakeLockRef.current) {
+        wakeLockRef.current.release().catch(() => {});
+        wakeLockRef.current = null;
+        setWakeLockActive(false);
+      }
+    }
+    return () => {
+      if (wakeLockRef.current) {
+        wakeLockRef.current.release().catch(() => {});
+        wakeLockRef.current = null;
+      }
+    };
+  }, [trainSubMode, activeWorkout]);
+
+  const toggleScreenWakeLock = async () => {
+    if (!wakeLockSupported) return;
+    if (wakeLockActive && wakeLockRef.current) {
+      await wakeLockRef.current.release().catch(() => {});
+      wakeLockRef.current = null;
+      setWakeLockActive(false);
+      showToast('Screen wake lock turned off.');
+      return;
+    }
+    try {
+      const nav = navigator as Navigator & {
+        wakeLock?: { request: (type: 'screen') => Promise<WakeLockSentinelLike> };
+      };
+      const sentinel = await nav.wakeLock?.request('screen');
+      if (sentinel) {
+        wakeLockRef.current = sentinel;
+        setWakeLockActive(true);
+        showToast('Screen will stay awake during your workout.');
+      }
+    } catch {
+      showToast('Wake lock unavailable on this browser.');
+    }
+  };
+
   // Elapsed timer synchronized with persistent pause/resume state
   useEffect(() => {
     if (!activeWorkout) {
@@ -154,10 +250,12 @@ export const TrainView: React.FC = () => {
     activeWorkout?.lastResumedAtMs,
   ]);
 
-  // Persistent rest countdown synchronized with restEndAtMs
+  // Persistent rest countdown synchronized with restEndAtMs (never wipes paused remaining time)
   useEffect(() => {
     if (!activeWorkout || !activeWorkout.restEndAtMs) {
-      setRestRemaining(0);
+      if (pausedRestRemainingSec === null) {
+        setRestRemaining(0);
+      }
       restArmedRef.current = false;
       return;
     }
@@ -169,27 +267,51 @@ export const TrainView: React.FC = () => {
       setRestRemaining(left);
       if (left <= 0 && restArmedRef.current) {
         restArmedRef.current = false;
+        setPausedRestRemainingSec(null);
         setRestTimer(null);
         playTimerBeep(920, 220);
         triggerHaptic([60, 40, 60]);
-        speakCue('Rest finished. Ready for your next exercise.', voiceCoachEnabled, coachGender);
+        speakCue('Rest finished. Ready for your next set.', voiceCoachEnabled, coachGender);
       }
     };
     updateCountdown();
-    const id = window.setInterval(updateCountdown, 300);
+    const id = window.setInterval(updateCountdown, 250);
     return () => window.clearInterval(id);
-  }, [activeWorkout?.id, activeWorkout?.restEndAtMs, voiceCoachEnabled, coachGender, setRestTimer]);
+  }, [
+    activeWorkout?.id,
+    activeWorkout?.restEndAtMs,
+    pausedRestRemainingSec,
+    voiceCoachEnabled,
+    coachGender,
+    setRestTimer,
+  ]);
 
   const restActive = Boolean(activeWorkout?.restEndAtMs && restRemaining > 0);
+  const restPaused = !restActive && pausedRestRemainingSec !== null && pausedRestRemainingSec > 0;
+  const displayedRestSeconds = restActive
+    ? restRemaining
+    : restPaused
+      ? pausedRestRemainingSec || 0
+      : 0;
   const restTotal = activeWorkout?.restTotalSec || 45;
 
-  const activeGearList = useMemo(
+  const rawGearList = useMemo(
     () => (Array.isArray(scannedEquipment) ? scannedEquipment.filter((g) => g && g !== 'All equipment') : []),
     [scannedEquipment]
   );
 
+  // Separate strength gear vs cardio stations so selecting Treadmill/Bike doesn't break strength exercise filtering
+  const activeStrengthGear = useMemo(
+    () => rawGearList.filter((item) => !CARDIO_EQUIPMENT_ITEMS.has(item)),
+    [rawGearList]
+  );
+  const selectedCardioGear = useMemo(
+    () => rawGearList.filter((item) => CARDIO_EQUIPMENT_ITEMS.has(item)),
+    [rawGearList]
+  );
+
   const myEquipmentSummary =
-    activeGearList.length === 0 ? 'All gym gear' : activeGearList.join(', ');
+    rawGearList.length === 0 ? 'All gym gear' : rawGearList.join(', ');
 
   const activeFilterCount =
     (searchQuery.trim() ? 1 : 0) + (difficultyFilter !== 'All' ? 1 : 0);
@@ -197,7 +319,7 @@ export const TrainView: React.FC = () => {
   const filteredExercises = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return EXERCISES.filter((ex) => {
-      if (!matchesEquipmentRequirements(ex, activeGearList, trainLocation)) return false;
+      if (!matchesEquipmentRequirements(ex, activeStrengthGear, trainLocation)) return false;
       if (selectedMuscleRegion !== 'All' && !matchesMuscleRegion(ex, selectedMuscleRegion)) return false;
       if (difficultyFilter !== 'All' && ex.difficulty !== difficultyFilter) return false;
       if (!q) return true;
@@ -207,19 +329,19 @@ export const TrainView: React.FC = () => {
         ex.equipment.some((eq) => eq.toLowerCase().includes(q))
       );
     });
-  }, [trainLocation, activeGearList, selectedMuscleRegion, difficultyFilter, searchQuery]);
+  }, [trainLocation, activeStrengthGear, selectedMuscleRegion, difficultyFilter, searchQuery]);
 
   const quickWorkoutPreview = useMemo(
     () =>
       generateQuickDurationWorkout({
         minutes: quickMinutes,
         location: trainLocation,
-        equipment: activeGearList,
+        equipment: activeStrengthGear,
         goal: profile.primaryGoal,
         experience: profile.experienceLevel,
         targetFocus: quickFocus,
       }),
-    [quickMinutes, quickFocus, trainLocation, activeGearList, profile.primaryGoal, profile.experienceLevel]
+    [quickMinutes, quickFocus, trainLocation, activeStrengthGear, profile.primaryGoal, profile.experienceLevel]
   );
 
   const liveExercises = Array.isArray(activeWorkout?.exercises) ? activeWorkout.exercises : [];
@@ -230,23 +352,84 @@ export const TrainView: React.FC = () => {
   const currentCatalogExercise = currentLiveItem ? lookupExerciseById(currentLiveItem.exerciseId) : undefined;
   const hasNextExercise = Boolean(activeWorkout && currentIndex < liveExercises.length - 1);
 
+  const currentIsHold = currentLiveItem
+    ? isHoldLikeExercise({
+        exerciseId: currentLiveItem.exerciseId,
+        name: currentLiveItem.name,
+        isHoldExercise: currentLiveItem.isHoldExercise ?? currentCatalogExercise?.isHoldExercise,
+        movementType: currentLiveItem.movementType,
+      })
+    : false;
+  const targetHoldSeconds = currentIsHold
+    ? Math.max(15, currentLiveItem?.durationSeconds || currentLiveItem?.reps || 30)
+    : 0;
+
+  // Reset hold countdown & paused rest whenever user moves to a new exercise/session
+  useEffect(() => {
+    setHoldRunning(false);
+    setHoldRemaining(targetHoldSeconds);
+    setPausedRestRemainingSec(null);
+  }, [activeWorkout?.id, currentIndex, targetHoldSeconds]);
+
+  // Active Hold Timer Interval
+  useEffect(() => {
+    if (!holdRunning || !currentIsHold) return;
+    const id = window.setInterval(() => {
+      setHoldRemaining((prev) => {
+        if (prev <= 1) {
+          setHoldRunning(false);
+          playTimerBeep(960, 220);
+          triggerHaptic([60, 40, 80]);
+          speakCue('Hold complete! Great brace.', voiceCoachEnabled, coachGender);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [holdRunning, currentIsHold, voiceCoachEnabled, coachGender]);
+
   const handleToggleGearItem = (eq: string) => {
-    const exists = activeGearList.includes(eq);
-    const next = exists ? activeGearList.filter((item) => item !== eq) : [...activeGearList, eq];
+    const exists = rawGearList.includes(eq);
+    const next = exists ? rawGearList.filter((item) => item !== eq) : [...rawGearList, eq];
     setScannedEquipment(next);
   };
 
-  const handleStartRest = (customSeconds?: number) => {
+  const handleStartOrPauseRest = (customSeconds?: number) => {
     if (!currentLiveItem) return;
+    // Pause active rest while preserving exact remaining seconds
     if (restActive && customSeconds === undefined) {
+      setPausedRestRemainingSec(restRemaining);
       setRestTimer(null);
       return;
     }
+    // Resume paused rest from preserved remaining seconds
+    if (restPaused && customSeconds === undefined) {
+      const resumeSec = pausedRestRemainingSec || currentLiveItem.restSeconds || 45;
+      setPausedRestRemainingSec(null);
+      setRestTimer(resumeSec);
+      playTimerBeep(660, 90);
+      return;
+    }
     const rSec = customSeconds ?? (currentLiveItem.restSeconds || 45);
+    setPausedRestRemainingSec(null);
     setRestTimer(rSec);
     playTimerBeep(660, 100);
     triggerHaptic(30);
     speakCue(`Rest ${rSec} seconds.`, voiceCoachEnabled, coachGender);
+  };
+
+  const handleAddRestSeconds = (extraSec: number) => {
+    if (restPaused) {
+      const next = (pausedRestRemainingSec || 0) + extraSec;
+      setPausedRestRemainingSec(next);
+      return;
+    }
+    if (restActive) {
+      setRestTimer(restRemaining + extraSec);
+      return;
+    }
+    handleStartOrPauseRest((currentLiveItem?.restSeconds || 45) + extraSec);
   };
 
   const handleToggleCompletedSet = (setNumber: number) => {
@@ -259,11 +442,36 @@ export const TrainView: React.FC = () => {
         idx === currentIndex ? { ...item, completedSets: nextCompleted } : item
       ),
     }));
+    if (currentIsHold) {
+      setHoldRunning(false);
+      setHoldRemaining(targetHoldSeconds);
+    }
     if (nextCompleted > prevCompleted && nextCompleted < (currentLiveItem.sets || 3)) {
-      handleStartRest(currentLiveItem.restSeconds || 45);
+      handleStartOrPauseRest(currentLiveItem.restSeconds || 45);
     } else {
       triggerHaptic(25);
     }
+  };
+
+  const handleCompleteNextSet = () => {
+    if (!currentLiveItem) return;
+    const totalSets = Math.max(1, currentLiveItem.sets || 3);
+    const done = currentLiveItem.completedSets || 0;
+    if (done < totalSets) {
+      handleToggleCompletedSet(done + 1);
+      return;
+    }
+    if (hasNextExercise) {
+      setPausedRestRemainingSec(null);
+      setRestTimer(null);
+      setRestRemaining(0);
+      updateActiveWorkout((prev) => ({
+        ...prev,
+        currentIndex: Math.min(prev.exercises.length - 1, currentIndex + 1),
+      }));
+      return;
+    }
+    handleRequestFinishWorkout();
   };
 
   const handleFinishSession = async () => {
@@ -273,8 +481,10 @@ export const TrainView: React.FC = () => {
       const result = await completeActiveWorkout({
         durationMinutes: Math.max(1, Math.min(120, Math.round(elapsedSec / 60) || 1)),
       });
+      setPausedRestRemainingSec(null);
       setRestTimer(null);
       setRestRemaining(0);
+      setFinishModalOpen(false);
       if (result) {
         playTimerBeep(980, 220);
         triggerHaptic([60, 50, 90]);
@@ -287,23 +497,30 @@ export const TrainView: React.FC = () => {
     }
   };
 
-  const handleNextOrFinish = () => {
-    if (!currentLiveItem) return;
-    if (hasNextExercise) {
-      setRestTimer(null);
-      setRestRemaining(0);
-      updateActiveWorkout((prev) => ({
-        ...prev,
-        currentIndex: Math.min(prev.exercises.length - 1, currentIndex + 1),
-      }));
+  const handleRequestFinishWorkout = () => {
+    const summary = getWorkoutCompletionSummary();
+    if (summary.isFullyCompleted && summary.hasAnyCompletedSet) {
+      void handleFinishSession();
       return;
     }
-    void handleFinishSession();
+    setFinishModalOpen(true);
   };
+
+  const handleDiscardSession = () => {
+    setFinishModalOpen(false);
+    setPausedRestRemainingSec(null);
+    setRestRemaining(0);
+    setHoldRunning(false);
+    discardActiveWorkout();
+    setTrainSubMode('exercises', { pushHistory: false });
+    showToast('Workout session discarded.');
+  };
+
+  const completionSummary = getWorkoutCompletionSummary();
 
   const ringR = 24;
   const ringCirc = 2 * Math.PI * ringR;
-  const restRatio = restTotal > 0 ? Math.max(0, Math.min(1, restRemaining / restTotal)) : 0;
+  const restRatio = restTotal > 0 ? Math.max(0, Math.min(1, displayedRestSeconds / restTotal)) : 0;
   const ringOffset = ringCirc * (1 - restRatio);
 
   const formCue =
@@ -315,26 +532,42 @@ export const TrainView: React.FC = () => {
     ? formatExercisePrescription(currentCatalogExercise)
     : currentLiveItem
       ? formatExercisePrescription({
+          exerciseId: currentLiveItem.exerciseId,
+          name: currentLiveItem.name,
           reps: currentLiveItem.reps,
           sets: currentLiveItem.sets,
-          isHoldExercise: false,
+          durationSeconds: currentLiveItem.durationSeconds,
+          movementType: currentLiveItem.movementType,
+          isHoldExercise: currentIsHold,
         })
       : '';
 
   const estWorkSecPerSet = currentCatalogExercise
     ? estimateSetDurationSeconds(currentCatalogExercise)
     : currentLiveItem
-      ? estimateSetDurationSeconds({ reps: currentLiveItem.reps, isHoldExercise: false })
+      ? estimateSetDurationSeconds({
+          exerciseId: currentLiveItem.exerciseId,
+          name: currentLiveItem.name,
+          reps: currentLiveItem.reps,
+          durationSeconds: currentLiveItem.durationSeconds,
+          movementType: currentLiveItem.movementType,
+          isHoldExercise: currentIsHold,
+        })
       : 36;
 
   // Build helpful zero-match guidance telling user which filter to relax
   const activeFilterReasons: string[] = [];
   if (selectedMuscleRegion !== 'All') activeFilterReasons.push(`Muscle: ${selectedMuscleRegion}`);
   if (difficultyFilter !== 'All') activeFilterReasons.push(`Level: ${difficultyFilter}`);
-  if (trainLocation === 'Gym' && activeGearList.length > 0) {
-    activeFilterReasons.push(`Equipment: ${activeGearList.join(', ')}`);
+  if (trainLocation === 'Gym' && activeStrengthGear.length > 0) {
+    activeFilterReasons.push(`Equipment: ${activeStrengthGear.join(', ')}`);
   }
   if (searchQuery.trim()) activeFilterReasons.push(`Search: "${searchQuery.trim()}"`);
+
+  const liveSetsDone = currentLiveItem?.completedSets || 0;
+  const liveTotalSets = Math.max(1, currentLiveItem?.sets || 3);
+  const nextSetNum = Math.min(liveTotalSets, liveSetsDone + 1);
+  const allCurrentSetsDone = liveSetsDone >= liveTotalSets;
 
   return (
     <div className="space-y-4">
@@ -343,10 +576,10 @@ export const TrainView: React.FC = () => {
         <section className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#C91F46]">
+              <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#E11D48]">
                 Train · {trainLocation} Mode
               </div>
-              <h1 className="font-display text-3xl sm:text-4xl font-extrabold uppercase tracking-tight leading-none mt-0.5 text-[#142131] dark:text-[#F5F7FA]">
+              <h1 className="font-display text-3xl sm:text-4xl font-extrabold uppercase tracking-tight leading-none mt-0.5 text-[#101828] dark:text-[#F5F7FA]">
                 {trainSubMode === 'scanner'
                   ? 'Scan Equipment'
                   : trainSubMode === 'quick'
@@ -360,7 +593,7 @@ export const TrainView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setTrainSubMode('live')}
-                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#C4F451] text-[#142131] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#C6F432] text-[#101828] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
                   <span>Resume Live</span>
@@ -376,8 +609,8 @@ export const TrainView: React.FC = () => {
               onClick={() => setTrainSubMode('exercises')}
               className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer border transition-colors ${
                 trainSubMode === 'exercises'
-                  ? 'bg-[#C91F46] text-white border-[#C91F46]'
-                  : 'bg-[#FFFFFF] dark:bg-[#1B2736] border-black/[0.08] dark:border-white/[0.08] text-[#4B5B70] dark:text-[#B5C1D0]'
+                  ? 'bg-[#E11D48] text-white border-[#E11D48]'
+                  : 'bg-[#FFFFFF] dark:bg-[#151D2B] border-black/[0.08] dark:border-white/[0.08] text-[#475569] dark:text-[#94A3B8]'
               }`}
             >
               <Dumbbell className="w-3.5 h-3.5" />
@@ -389,8 +622,8 @@ export const TrainView: React.FC = () => {
               onClick={() => setTrainSubMode('quick')}
               className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer border transition-colors ${
                 trainSubMode === 'quick'
-                  ? 'bg-[#C91F46] text-white border-[#C91F46]'
-                  : 'bg-[#FFFFFF] dark:bg-[#1B2736] border-black/[0.08] dark:border-white/[0.08] text-[#4B5B70] dark:text-[#B5C1D0]'
+                  ? 'bg-[#E11D48] text-white border-[#E11D48]'
+                  : 'bg-[#FFFFFF] dark:bg-[#151D2B] border-black/[0.08] dark:border-white/[0.08] text-[#475569] dark:text-[#94A3B8]'
               }`}
             >
               <Zap className="w-3.5 h-3.5" />
@@ -402,8 +635,8 @@ export const TrainView: React.FC = () => {
               onClick={() => setTrainSubMode('scanner')}
               className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer border transition-colors ${
                 trainSubMode === 'scanner'
-                  ? 'bg-[#C91F46] text-white border-[#C91F46]'
-                  : 'bg-[#FFFFFF] dark:bg-[#1B2736] border-black/[0.08] dark:border-white/[0.08] text-[#4B5B70] dark:text-[#B5C1D0]'
+                  ? 'bg-[#E11D48] text-white border-[#E11D48]'
+                  : 'bg-[#FFFFFF] dark:bg-[#151D2B] border-black/[0.08] dark:border-white/[0.08] text-[#475569] dark:text-[#94A3B8]'
               }`}
             >
               <Camera className="w-3.5 h-3.5" />
@@ -416,15 +649,15 @@ export const TrainView: React.FC = () => {
       {/* ==================== 1. EXERCISES LIBRARY ==================== */}
       {trainSubMode === 'exercises' && (
         <div className="space-y-3">
-          {/* Step 1 (Mobile Vertical Order): Full-Width Home / Gym Switch */}
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/[0.08]">
+          {/* Step 1: Full-Width Home / Gym Switch */}
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08]">
             <button
               type="button"
               onClick={() => setTrainLocation('Home')}
               className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
                 trainLocation === 'Home'
-                  ? 'bg-[#C91F46] text-white'
-                  : 'text-[#4B5B70] dark:text-[#B5C1D0]'
+                  ? 'bg-[#E11D48] text-white'
+                  : 'text-[#475569] dark:text-[#94A3B8]'
               }`}
             >
               <Home className="w-4 h-4" />
@@ -435,8 +668,8 @@ export const TrainView: React.FC = () => {
               onClick={() => setTrainLocation('Gym')}
               className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
                 trainLocation === 'Gym'
-                  ? 'bg-[#C91F46] text-white'
-                  : 'text-[#4B5B70] dark:text-[#B5C1D0]'
+                  ? 'bg-[#E11D48] text-white'
+                  : 'text-[#475569] dark:text-[#94A3B8]'
               }`}
             >
               <Dumbbell className="w-4 h-4" />
@@ -454,7 +687,7 @@ export const TrainView: React.FC = () => {
                 id="train-muscle-filter"
                 value={selectedMuscleRegion}
                 onChange={(e) => setSelectedMuscleRegion(e.target.value as MuscleRegion | 'All')}
-                className="w-full min-h-[44px] px-3.5 rounded-2xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/[0.08] text-xs font-extrabold text-[#142131] dark:text-[#F5F7FA]"
+                className="w-full min-h-[44px] px-3.5 rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] text-xs font-extrabold text-[#101828] dark:text-[#F5F7FA]"
               >
                 <option value="All">All muscles</option>
                 {ELEVEN_MUSCLE_REGIONS.map((region) => (
@@ -471,8 +704,8 @@ export const TrainView: React.FC = () => {
               aria-expanded={filtersOpen}
               className={`min-h-[44px] px-3.5 rounded-2xl border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors ${
                 filtersOpen || activeFilterCount > 0
-                  ? 'bg-[#C91F46] border-[#C91F46] text-white'
-                  : 'bg-[#FFFFFF] dark:bg-[#1B2736] border-black/[0.08] dark:border-white/[0.08] text-[#142131] dark:text-[#F5F7FA]'
+                  ? 'bg-[#E11D48] border-[#E11D48] text-white'
+                  : 'bg-[#FFFFFF] dark:bg-[#151D2B] border-black/[0.08] dark:border-white/[0.08] text-[#101828] dark:text-[#F5F7FA]'
               }`}
             >
               <SlidersHorizontal className="w-4 h-4" />
@@ -480,28 +713,28 @@ export const TrainView: React.FC = () => {
             </button>
           </div>
 
-          {/* Collapsible Search & Level Panel (Collapsed by default on mobile; always open on md+ desktop or when expanded) */}
+          {/* Collapsible Search & Level Panel */}
           <div
             className={`${
               filtersOpen ? 'block' : 'hidden md:block'
-            } p-3.5 rounded-2xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/[0.08] space-y-2.5`}
+            } p-3.5 rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] space-y-2.5`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex-1 min-w-[200px] min-h-[44px] flex items-center gap-2 px-3.5 rounded-xl bg-[#F1F4F8] dark:bg-[#101722]">
-                <Search className="w-4 h-4 text-[#C91F46] shrink-0" />
+              <div className="flex-1 min-w-[200px] min-h-[44px] flex items-center gap-2 px-3.5 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B]">
+                <Search className="w-4 h-4 text-[#E11D48] shrink-0" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={`Search ${trainLocation.toLowerCase()} exercises...`}
-                  className="w-full bg-transparent text-sm outline-none text-[#142131] dark:text-[#F5F7FA]"
+                  className="w-full bg-transparent text-sm outline-none text-[#101828] dark:text-[#F5F7FA]"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
                     aria-label="Clear search"
-                    className="p-1 text-[#4B5B70] dark:text-[#B5C1D0] cursor-pointer"
+                    className="p-1 text-[#475569] dark:text-[#94A3B8] cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -516,8 +749,8 @@ export const TrainView: React.FC = () => {
                     onClick={() => setDifficultyFilter(lvl)}
                     className={`min-h-[44px] px-3 rounded-xl text-xs font-bold cursor-pointer ${
                       difficultyFilter === lvl
-                        ? 'bg-[#C91F46] text-white'
-                        : 'bg-[#F1F4F8] dark:bg-[#101722] text-[#4B5B70] dark:text-[#B5C1D0]'
+                        ? 'bg-[#E11D48] text-white'
+                        : 'bg-[#F1F5F9] dark:bg-[#0C111B] text-[#475569] dark:text-[#94A3B8]'
                     }`}
                   >
                     {lvl}
@@ -529,32 +762,57 @@ export const TrainView: React.FC = () => {
 
           {/* Step 3: Equipment Summary + Edit Row (Shown in Gym Mode ONLY) */}
           {trainLocation === 'Gym' && (
-            <div className="p-3 rounded-2xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-between gap-3">
+            <div className="p-3 rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-between gap-3">
               <div className="min-w-0 text-xs">
-                <span className="font-extrabold text-[#C91F46]">Equipment</span>
-                <span className="text-[#4B5B70] dark:text-[#B5C1D0]"> · {myEquipmentSummary}</span>
+                <span className="font-extrabold text-[#E11D48]">Equipment</span>
+                <span className="text-[#475569] dark:text-[#94A3B8]"> · {myEquipmentSummary}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setGearModalOpen(true)}
-                className="min-h-[44px] px-4 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] hover:bg-black/5 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-xs font-extrabold text-[#142131] dark:text-[#F5F7FA] shrink-0 cursor-pointer"
+                className="min-h-[44px] px-4 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] hover:bg-black/5 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-xs font-extrabold text-[#101828] dark:text-[#F5F7FA] shrink-0 cursor-pointer"
               >
                 Edit
               </button>
             </div>
           )}
 
-          {/* Exercise Count + Vertical Exercise List (Exercise #1 Visible Above the Fold on 360px/390px) */}
-          <div className="flex items-center justify-between px-1 text-xs text-[#4B5B70] dark:text-[#B5C1D0]">
+          {/* Cardio Conditioning Guidance Banner When Cardio Station Selected */}
+          {trainLocation === 'Gym' && selectedCardioGear.length > 0 && (
+            <div className="p-3.5 rounded-2xl bg-[#22D3EE]/10 border border-[#22D3EE]/35 text-xs flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="font-extrabold text-[#0e7490] dark:text-[#22D3EE] block">
+                  Cardio Station Ready · {selectedCardioGear.join(', ')}
+                </span>
+                <span className="text-[#475569] dark:text-[#94A3B8]">
+                  Pair 10–20 min intervals or steady pace with your strength exercises below, or ask AI Coach for intervals.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  openCoachWithPrompt(
+                    `Create a 15-minute conditioning session on ${selectedCardioGear.join(' and ')} matching my ${profile.primaryGoal.toLowerCase()} goal.`
+                  )
+                }
+                className="min-h-[40px] px-3 rounded-xl bg-[#22D3EE]/20 text-[#0e7490] dark:text-[#22D3EE] font-extrabold cursor-pointer"
+              >
+                Ask Coach Intervals
+              </button>
+            </div>
+          )}
+
+          {/* Exercise Count + Vertical Exercise List */}
+          <div className="flex items-center justify-between px-1 text-xs text-[#475569] dark:text-[#94A3B8]">
             <span>
-              Showing <strong className="text-[#142131] dark:text-[#F5F7FA]">{filteredExercises.length}</strong>{' '}
+              Showing <strong className="text-[#101828] dark:text-[#F5F7FA]">{filteredExercises.length}</strong>{' '}
               {trainLocation.toLowerCase()} exercises
             </span>
             {selectedMuscleRegion !== 'All' && (
               <button
                 type="button"
                 onClick={() => setSelectedMuscleRegion('All')}
-                className="text-xs font-bold text-[#C91F46] hover:underline cursor-pointer"
+                className="text-xs font-bold text-[#E11D48] hover:underline cursor-pointer"
               >
                 Show all muscles
               </button>
@@ -562,23 +820,23 @@ export const TrainView: React.FC = () => {
           </div>
 
           {filteredExercises.length === 0 ? (
-            <div className="p-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/10 space-y-3">
+            <div className="p-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 space-y-3">
               <div className="space-y-1">
-                <h2 className="font-display text-xl font-extrabold uppercase text-[#142131] dark:text-[#F5F7FA]">
+                <h2 className="font-display text-xl font-extrabold uppercase text-[#101828] dark:text-[#F5F7FA]">
                   No Exercises Match
                 </h2>
-                <p className="text-xs text-[#4B5B70] dark:text-[#B5C1D0] leading-relaxed">
+                <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
                   {activeFilterReasons.length > 0
                     ? `Active filters (${activeFilterReasons.join(' · ')}) returned 0 movements. Clear one of those filters or select additional equipment to see matches.`
                     : 'No exercises matched this combination. Tap Reset Filters to view all exercises.'}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                {trainLocation === 'Gym' && activeGearList.length > 0 && (
+                {trainLocation === 'Gym' && activeStrengthGear.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setGearModalOpen(true)}
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] text-xs font-bold cursor-pointer"
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] text-xs font-bold cursor-pointer"
                   >
                     Edit Equipment
                   </button>
@@ -591,7 +849,7 @@ export const TrainView: React.FC = () => {
                     setSearchQuery('');
                     if (trainLocation === 'Gym') setScannedEquipment([]);
                   }}
-                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#C91F46] text-white text-xs font-extrabold cursor-pointer"
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] text-white text-xs font-extrabold cursor-pointer"
                 >
                   Reset Filters
                 </button>
@@ -614,17 +872,18 @@ export const TrainView: React.FC = () => {
 
       {/* ==================== 2. QUICK TRAIN (10 | 20 | 30 | 40 MIN) ==================== */}
       {trainSubMode === 'quick' && (
-        <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-6 space-y-4">
+        <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#C91F46]">
+              <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#FF8A34]">
                 Quick Session Builder
               </div>
-              <h2 className="font-display text-2xl sm:text-3xl font-extrabold uppercase mt-0.5 text-[#142131] dark:text-[#F5F7FA]">
+              <h2 className="font-display text-2xl sm:text-3xl font-extrabold uppercase mt-0.5 text-[#101828] dark:text-[#F5F7FA]">
                 {quickWorkoutPreview.title}
               </h2>
-              <p className="text-xs text-[#4B5B70] dark:text-[#B5C1D0]">
-                ~{quickWorkoutPreview.estimatedMinutes} min · {quickWorkoutPreview.exercises.length} exercises · {trainLocation}
+              <p className="text-xs text-[#475569] dark:text-[#94A3B8] font-mono-tabular">
+                ~{quickWorkoutPreview.estimatedMinutes} min · {quickWorkoutPreview.exercises.length} exercises ·{' '}
+                {trainLocation}
               </p>
             </div>
 
@@ -638,21 +897,21 @@ export const TrainView: React.FC = () => {
                   quickFocus
                 )
               }
-              className="w-full sm:w-auto min-h-[48px] px-5 py-2.5 rounded-2xl bg-[#C91F46] hover:bg-[#a9193a] text-white text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full sm:w-auto min-h-[48px] px-5 py-2.5 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer"
             >
               <Play className="w-4 h-4 fill-current" />
               <span>Start Workout</span>
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#F1F4F8] dark:bg-[#101722]">
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#F1F5F9] dark:bg-[#0C111B]">
             {(['Home', 'Gym'] as const).map((loc) => (
               <button
                 key={loc}
                 type="button"
                 onClick={() => setTrainLocation(loc)}
                 className={`min-h-[44px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer ${
-                  trainLocation === loc ? 'bg-[#C91F46] text-white' : 'text-[#4B5B70] dark:text-[#B5C1D0]'
+                  trainLocation === loc ? 'bg-[#E11D48] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
                 }`}
               >
                 {loc === 'Home' ? <Home className="w-3.5 h-3.5" /> : <Dumbbell className="w-3.5 h-3.5" />}
@@ -662,7 +921,7 @@ export const TrainView: React.FC = () => {
           </div>
 
           <div className="space-y-2">
-            <div className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Duration</div>
+            <div className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Duration</div>
             <div className="grid grid-cols-4 gap-2">
               {([10, 20, 30, 40] as const).map((m) => (
                 <button
@@ -671,8 +930,8 @@ export const TrainView: React.FC = () => {
                   onClick={() => setQuickMinutes(m)}
                   className={`min-h-[44px] rounded-2xl font-mono-tabular text-sm font-extrabold cursor-pointer ${
                     quickMinutes === m
-                      ? 'bg-[#C91F46] text-white'
-                      : 'bg-[#F1F4F8] dark:bg-[#101722] text-[#4B5B70] dark:text-[#B5C1D0]'
+                      ? 'bg-[#E11D48] text-white'
+                      : 'bg-[#F1F5F9] dark:bg-[#0C111B] text-[#475569] dark:text-[#94A3B8]'
                   }`}
                 >
                   {m} min
@@ -682,7 +941,7 @@ export const TrainView: React.FC = () => {
           </div>
 
           <div className="space-y-2">
-            <div className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Target Focus</div>
+            <div className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Target Focus</div>
             <div className="flex flex-wrap gap-1.5">
               {(['Full Body', ...ELEVEN_MUSCLE_REGIONS] as const).map((focus) => (
                 <button
@@ -691,8 +950,8 @@ export const TrainView: React.FC = () => {
                   onClick={() => setQuickFocus(focus)}
                   className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer ${
                     quickFocus === focus
-                      ? 'bg-[#C91F46] text-white'
-                      : 'bg-[#F1F4F8] dark:bg-[#101722] text-[#4B5B70] dark:text-[#B5C1D0]'
+                      ? 'bg-[#E11D48] text-white'
+                      : 'bg-[#F1F5F9] dark:bg-[#0C111B] text-[#475569] dark:text-[#94A3B8]'
                   }`}
                 >
                   {focus}
@@ -726,66 +985,91 @@ export const TrainView: React.FC = () => {
         <div className="space-y-4">
           {activeWorkout && currentLiveItem ? (
             <div className="space-y-4">
-              {/* Compact Session Top Bar (Never Overlaps Athlete Stage) */}
-              <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/[0.08] p-3 sm:p-4 space-y-2.5">
+              {/* Compact Session Top Bar */}
+              <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] p-3 sm:p-4 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <button
                       type="button"
                       onClick={() => goBack()}
                       aria-label="Leave live workout"
-                      className="min-h-[44px] min-w-[44px] rounded-xl bg-[#F1F4F8] dark:bg-[#101722] flex items-center justify-center shrink-0 cursor-pointer"
+                      className="min-h-[44px] min-w-[44px] rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] flex items-center justify-center shrink-0 cursor-pointer"
                     >
                       <ArrowLeft className="w-4 h-4" />
                     </button>
                     <div className="min-w-0">
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#C91F46]">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#E11D48]">
                         Exercise {currentIndex + 1} of {liveExercises.length} · {activeWorkout.location}
                       </div>
-                      <h1 className="font-display text-xl sm:text-2xl font-extrabold uppercase tracking-tight text-[#142131] dark:text-[#F5F7FA] truncate">
+                      <h1 className="font-display text-xl sm:text-2xl font-extrabold uppercase tracking-tight text-[#101828] dark:text-[#F5F7FA] truncate">
                         {activeWorkout.title}
                       </h1>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 font-mono-tabular text-xs font-bold shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5 font-mono-tabular text-xs font-bold shrink-0">
+                    {wakeLockSupported && (
+                      <button
+                        type="button"
+                        onClick={toggleScreenWakeLock}
+                        aria-label={wakeLockActive ? 'Release screen wake lock' : 'Keep screen awake'}
+                        title="Keep screen awake"
+                        className={`min-h-[44px] min-w-[44px] px-2.5 rounded-xl flex items-center justify-center gap-1 cursor-pointer border ${
+                          wakeLockActive
+                            ? 'bg-[#C6F432] border-[#C6F432] text-[#101828]'
+                            : 'border-black/10 dark:border-white/15 text-[#475569] dark:text-[#94A3B8]'
+                        }`}
+                      >
+                        <SunMedium className="w-4 h-4" />
+                        <span className="hidden sm:inline">{wakeLockActive ? 'Awake' : 'Wake'}</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => setVoiceCoachEnabled(!voiceCoachEnabled)}
                       aria-label={voiceCoachEnabled ? 'Mute voice cues' : 'Enable voice cues'}
                       className={`min-h-[44px] min-w-[44px] px-2.5 rounded-xl flex items-center justify-center gap-1 cursor-pointer border ${
                         voiceCoachEnabled
-                          ? 'bg-[#C91F46] border-[#C91F46] text-white'
-                          : 'border-black/10 dark:border-white/15 text-[#4B5B70] dark:text-[#B5C1D0]'
+                          ? 'bg-[#E11D48] border-[#E11D48] text-white'
+                          : 'border-black/10 dark:border-white/15 text-[#475569] dark:text-[#94A3B8]'
                       }`}
                     >
                       {voiceCoachEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-                      <span className="hidden sm:inline">{voiceCoachEnabled ? 'Voice On' : 'Muted'}</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={toggleWorkoutPause}
-                      className="min-h-[44px] px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] text-[#142131] dark:text-[#F5F7FA] flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] px-3 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] text-[#101828] dark:text-[#F5F7FA] flex items-center gap-1.5 cursor-pointer"
                     >
                       {activeWorkout.isPaused ? (
-                        <Play className="w-3.5 h-3.5 fill-current text-[#C91F46]" />
+                        <Play className="w-3.5 h-3.5 fill-current text-[#E11D48]" />
                       ) : (
-                        <Pause className="w-3.5 h-3.5 text-[#C91F46]" />
+                        <Pause className="w-3.5 h-3.5 text-[#E11D48]" />
                       )}
                       <span>
                         {String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:
                         {String(elapsedSec % 60).padStart(2, '0')}
                       </span>
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={handleRequestFinishWorkout}
+                      className="min-h-[44px] px-3 rounded-xl bg-[#101828] dark:bg-[#1D2738] border border-black/10 dark:border-white/15 text-white font-extrabold cursor-pointer"
+                    >
+                      Finish
+                    </button>
                   </div>
                 </div>
 
-                {/* Compact Step Pills (Wrapped on desktop, compact scrollable on tight screens) */}
+                {/* Exercise Step Pills */}
                 <div className="flex flex-wrap items-center gap-1.5">
                   {liveExercises.map((item, idx) => {
                     const isCurrent = idx === currentIndex;
-                    const done = (item.completedSets || 0) >= (item.sets || 3) || idx < currentIndex;
+                    const done = (item.completedSets || 0) >= (item.sets || 3);
+                    const partial = !done && (item.completedSets || 0) > 0;
                     return (
                       <button
                         key={`${item.exerciseId}-${idx}`}
@@ -793,10 +1077,12 @@ export const TrainView: React.FC = () => {
                         onClick={() => updateActiveWorkout((prev) => ({ ...prev, currentIndex: idx }))}
                         className={`min-h-[38px] px-2.5 py-1 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer ${
                           isCurrent
-                            ? 'bg-[#C91F46] text-white'
+                            ? 'bg-[#E11D48] text-white'
                             : done
-                              ? 'bg-[#C4F451] text-[#142131]'
-                              : 'bg-[#F1F4F8] dark:bg-[#101722] text-[#4B5B70] dark:text-[#B5C1D0]'
+                              ? 'bg-[#C6F432] text-[#101828]'
+                              : partial
+                                ? 'bg-[#10D98A]/20 text-[#10D98A] border border-[#10D98A]/40'
+                                : 'bg-[#F1F5F9] dark:bg-[#0C111B] text-[#475569] dark:text-[#94A3B8]'
                         }`}
                       >
                         {done && <Check className="w-3.5 h-3.5 shrink-0" />}
@@ -820,78 +1106,148 @@ export const TrainView: React.FC = () => {
                       heightClass="h-[270px] sm:h-[360px]"
                     />
                   ) : (
-                    <div className="h-[270px] sm:h-[360px] rounded-2xl bg-[#101722] text-[#F5F7FA] flex flex-col items-center justify-center p-6 text-center border border-white/10">
-                      <Dumbbell className="w-10 h-10 text-[#C91F46] mb-2" />
+                    <div className="h-[270px] sm:h-[360px] rounded-2xl bg-[#0C111B] text-[#F5F7FA] flex flex-col items-center justify-center p-6 text-center border border-white/10">
+                      <Dumbbell className="w-10 h-10 text-[#E11D48] mb-2" />
                       <div className="font-display text-2xl font-bold uppercase">{currentLiveItem.name}</div>
                     </div>
                   )}
 
-                  {/* Single Concise Form Cue Placed Below Stage */}
-                  <div className="p-3.5 rounded-2xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/[0.08] text-xs space-y-1">
-                    <span className="font-extrabold uppercase tracking-wider text-[#C91F46] block">
+                  <div className="p-3.5 rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] text-xs space-y-1">
+                    <span className="font-extrabold uppercase tracking-wider text-[#E11D48] block">
                       Form Cue
                     </span>
-                    <p className="text-[#142131] dark:text-[#F5F7FA] font-medium leading-relaxed">
+                    <p className="text-[#101828] dark:text-[#F5F7FA] font-medium leading-relaxed">
                       {formCue}
                     </p>
                   </div>
                 </div>
 
-                {/* Right Column (Desktop) / Below Stage (Mobile): Prescription, Set Tracking, Rest Timer, Primary Action */}
-                <div className="lg:col-span-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-4">
+                {/* Right Column (Desktop) / Below Stage (Mobile): Prescription, Hold Timer, Set Tracking, Rest Timer, Primary CTA */}
+                <div className="lg:col-span-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-4">
                   <div>
-                    <div className="text-xs font-bold uppercase tracking-wider text-[#C91F46]">
+                    <div className="text-xs font-bold uppercase tracking-wider text-[#E11D48]">
                       {currentLiveItem.targetMuscle.replace(/_/g, ' ')}
                     </div>
-                    <h2 className="font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-tight mt-0.5 text-[#142131] dark:text-[#F5F7FA]">
+                    <h2 className="font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-tight mt-0.5 text-[#101828] dark:text-[#F5F7FA]">
                       {currentLiveItem.name}
                     </h2>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold text-[#142131] dark:text-[#F5F7FA] font-mono-tabular">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold text-[#101828] dark:text-[#F5F7FA] font-mono-tabular">
                       <span>{prescriptionLabel}</span>
-                      <span className="text-[#4B5B70] dark:text-[#B5C1D0]">·</span>
-                      <span className="text-[#4B5B70] dark:text-[#B5C1D0]">
+                      <span className="text-[#475569] dark:text-[#94A3B8]">·</span>
+                      <span className="text-[#475569] dark:text-[#94A3B8]">
                         Rest {currentLiveItem.restSeconds || 45} sec
                       </span>
-                      <span className="text-[#4B5B70] dark:text-[#B5C1D0]">·</span>
-                      <span className="text-[#4B5B70] dark:text-[#B5C1D0]">~{estWorkSecPerSet}s/set</span>
+                      <span className="text-[#475569] dark:text-[#94A3B8]">·</span>
+                      <span className="text-[#475569] dark:text-[#94A3B8]">~{estWorkSecPerSet}s/set</span>
                     </div>
                   </div>
 
-                  {/* Tap-to-Complete Sets (Completed sets highlighted in Volt Lime #C4F451) */}
+                  {/* Dedicated Hold Countdown Timer for Isometric/Plank Holds */}
+                  {currentIsHold && (
+                    <div className="rounded-2xl bg-[#0C111B] text-[#F5F7FA] border border-[#22D3EE]/35 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-11 h-11 rounded-xl bg-[#22D3EE]/15 border border-[#22D3EE]/40 flex items-center justify-center shrink-0">
+                          <Timer className="w-5 h-5 text-[#22D3EE]" />
+                        </div>
+                        <div>
+                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#22D3EE]">
+                            Hold Countdown
+                          </div>
+                          <div className="font-mono-tabular text-2xl font-extrabold leading-none">
+                            {String(Math.floor(holdRemaining / 60)).padStart(2, '0')}:
+                            {String(holdRemaining % 60).padStart(2, '0')}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (holdRemaining <= 0) setHoldRemaining(targetHoldSeconds);
+                            setHoldRunning((r) => !r);
+                          }}
+                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#22D3EE] text-[#0C111B] text-xs font-extrabold cursor-pointer"
+                        >
+                          {holdRunning ? 'Pause Hold' : holdRemaining === 0 ? 'Restart Hold' : 'Start Hold'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHoldRunning(false);
+                            setHoldRemaining(targetHoldSeconds);
+                          }}
+                          aria-label="Reset hold timer"
+                          className="min-h-[44px] min-w-[44px] rounded-xl bg-[#1D2738] text-[#F5F7FA] flex items-center justify-center cursor-pointer"
+                        >
+                          <RotateCcw className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Single Primary Set Completion Action */}
+                  <button
+                    type="button"
+                    onClick={handleCompleteNextSet}
+                    disabled={savingWorkout}
+                    className="w-full min-h-[54px] py-3 px-5 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white font-extrabold text-sm uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-lg"
+                  >
+                    {savingWorkout ? (
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                    ) : allCurrentSetsDone ? (
+                      hasNextExercise ? (
+                        <ChevronRight className="w-5 h-5" />
+                      ) : (
+                        <Award className="w-5 h-5" />
+                      )
+                    ) : (
+                      <Check className="w-5 h-5" />
+                    )}
+                    <span>
+                      {allCurrentSetsDone
+                        ? hasNextExercise
+                          ? 'Next Exercise'
+                          : 'Finish Workout'
+                        : `Complete Set ${nextSetNum} of ${liveTotalSets} · ${
+                            currentIsHold ? `${targetHoldSeconds}s hold` : `${currentLiveItem.reps} reps`
+                          }`}
+                    </span>
+                  </button>
+
+                  {/* Interactive Set Pills (Tap any completed pill to undo cleanly) */}
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">
-                      <span>Track Sets</span>
-                      <span className="font-mono-tabular text-[#142131] dark:text-[#F5F7FA]">
-                        {currentLiveItem.completedSets || 0}/{currentLiveItem.sets || 3} done
+                    <div className="flex items-center justify-between text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">
+                      <span>Set Progress (tap to adjust)</span>
+                      <span className="font-mono-tabular text-[#101828] dark:text-[#F5F7FA]">
+                        {liveSetsDone}/{liveTotalSets} done
                       </span>
                     </div>
                     <div className="grid grid-cols-3 gap-2">
-                      {Array.from({ length: Math.max(1, Math.min(6, currentLiveItem.sets || 3)) }).map(
-                        (_, i) => {
-                          const setNum = i + 1;
-                          const isCompleted = (currentLiveItem.completedSets || 0) >= setNum;
-                          return (
-                            <button
-                              key={`set-btn-${setNum}`}
-                              type="button"
-                              onClick={() => handleToggleCompletedSet(setNum)}
-                              className={`min-h-[44px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                                isCompleted
-                                  ? 'bg-[#C4F451] text-[#142131]'
-                                  : 'bg-[#F1F4F8] dark:bg-[#101722] text-[#4B5B70] dark:text-[#B5C1D0] border border-black/[0.06] dark:border-white/10'
-                              }`}
-                            >
-                              {isCompleted && <Check className="w-3.5 h-3.5" />}
-                              <span>Set {setNum}</span>
-                            </button>
-                          );
-                        }
-                      )}
+                      {Array.from({ length: Math.max(1, Math.min(6, liveTotalSets)) }).map((_, i) => {
+                        const setNum = i + 1;
+                        const isCompleted = liveSetsDone >= setNum;
+                        return (
+                          <button
+                            key={`set-btn-${setNum}`}
+                            type="button"
+                            onClick={() => handleToggleCompletedSet(setNum)}
+                            className={`min-h-[44px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                              isCompleted
+                                ? 'bg-[#C6F432] text-[#101828]'
+                                : 'bg-[#F1F5F9] dark:bg-[#0C111B] text-[#475569] dark:text-[#94A3B8] border border-black/[0.06] dark:border-white/10'
+                            }`}
+                          >
+                            {isCompleted && <Check className="w-3.5 h-3.5" />}
+                            <span>Set {setNum}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
-                  {/* Running Rest Timer (#C4F451 when running) */}
-                  <div className="rounded-2xl bg-[#F1F4F8] dark:bg-[#101722] border border-black/[0.06] dark:border-white/10 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                  {/* Running / Paused Rest Timer (Preserves remaining seconds on Pause) */}
+                  <div className="rounded-2xl bg-[#F1F5F9] dark:bg-[#0C111B] border border-black/[0.06] dark:border-white/10 p-3.5 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <div className="relative w-12 h-12 flex items-center justify-center shrink-0">
                         <svg className="w-12 h-12 -rotate-90" viewBox="0 0 56 56">
@@ -908,7 +1264,7 @@ export const TrainView: React.FC = () => {
                             cx="28"
                             cy="28"
                             r={ringR}
-                            stroke={restActive ? '#C4F451' : '#C91F46'}
+                            stroke={restActive ? '#C6F432' : restPaused ? '#FF8A34' : '#E11D48'}
                             strokeWidth="4"
                             fill="none"
                             strokeLinecap="round"
@@ -916,19 +1272,27 @@ export const TrainView: React.FC = () => {
                             strokeDashoffset={ringOffset}
                           />
                         </svg>
-                        <Clock className={`w-4 h-4 absolute ${restActive ? 'text-[#C4F451]' : 'text-[#C91F46]'}`} />
+                        <Clock
+                          className={`w-4 h-4 absolute ${
+                            restActive ? 'text-[#C6F432]' : restPaused ? 'text-[#FF8A34]' : 'text-[#E11D48]'
+                          }`}
+                        />
                       </div>
                       <div>
-                        <div className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">
-                          {restActive ? 'Resting' : 'Rest Timer'}
+                        <div className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">
+                          {restActive ? 'Resting' : restPaused ? 'Rest Paused' : 'Rest Timer'}
                         </div>
                         <div
                           className={`font-mono-tabular text-2xl font-extrabold leading-none ${
-                            restActive ? 'text-[#C4F451]' : 'text-[#142131] dark:text-[#F5F7FA]'
+                            restActive
+                              ? 'text-[#C6F432]'
+                              : restPaused
+                                ? 'text-[#FF8A34]'
+                                : 'text-[#101828] dark:text-[#F5F7FA]'
                           }`}
                         >
-                          {String(Math.floor(restRemaining / 60)).padStart(2, '0')}:
-                          {String(restRemaining % 60).padStart(2, '0')}
+                          {String(Math.floor(displayedRestSeconds / 60)).padStart(2, '0')}:
+                          {String(displayedRestSeconds % 60).padStart(2, '0')}
                         </div>
                       </div>
                     </div>
@@ -936,50 +1300,34 @@ export const TrainView: React.FC = () => {
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => handleStartRest()}
-                        className="min-h-[44px] px-3 py-2 rounded-xl bg-[#C91F46] hover:bg-[#a9193a] text-white text-xs font-extrabold cursor-pointer"
+                        onClick={() => handleStartOrPauseRest()}
+                        className="min-h-[44px] px-3 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold cursor-pointer"
                       >
-                        {restActive ? 'Pause' : 'Start Rest'}
+                        {restActive ? 'Pause' : restPaused ? 'Resume' : 'Start Rest'}
                       </button>
                       <button
                         type="button"
-                        onClick={() => setRestTimer((restRemaining || 0) + 15)}
-                        className="min-h-[44px] px-2.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#1B2736] text-xs font-bold cursor-pointer"
+                        onClick={() => handleAddRestSeconds(15)}
+                        className="min-h-[44px] px-2.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151D2B] text-xs font-bold cursor-pointer"
                       >
                         +15s
                       </button>
-                      {restActive && (
+                      {(restActive || restPaused) && (
                         <button
                           type="button"
                           onClick={() => {
+                            setPausedRestRemainingSec(null);
                             setRestTimer(null);
                             setRestRemaining(0);
                           }}
                           aria-label="Skip rest timer"
-                          className="min-h-[44px] min-w-[44px] rounded-xl bg-[#FFFFFF] dark:bg-[#1B2736] text-xs font-bold flex items-center justify-center cursor-pointer"
+                          className="min-h-[44px] min-w-[44px] rounded-xl bg-[#FFFFFF] dark:bg-[#151D2B] text-xs font-bold flex items-center justify-center cursor-pointer"
                         >
                           <SkipForward className="w-3.5 h-3.5" />
                         </button>
                       )}
                     </div>
                   </div>
-
-                  {/* Single Primary Action: Next Exercise or Finish Workout */}
-                  <button
-                    type="button"
-                    onClick={handleNextOrFinish}
-                    disabled={savingWorkout}
-                    className="w-full min-h-[54px] py-3 px-5 rounded-2xl bg-[#C91F46] hover:bg-[#a9193a] text-white font-extrabold text-sm uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                  >
-                    {savingWorkout ? (
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                    ) : hasNextExercise ? (
-                      <ChevronRight className="w-5 h-5" />
-                    ) : (
-                      <Award className="w-5 h-5" />
-                    )}
-                    <span>{hasNextExercise ? 'Next Exercise' : 'Finish Workout'}</span>
-                  </button>
 
                   {/* Quieter Prev + Ask Coach + Discard */}
                   <div className="flex items-center justify-between gap-2 pt-2 border-t border-black/[0.07] dark:border-white/[0.08]">
@@ -992,7 +1340,7 @@ export const TrainView: React.FC = () => {
                           currentIndex: Math.max(0, currentIndex - 1),
                         }))
                       }
-                      className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] disabled:opacity-40 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                      className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] disabled:opacity-40 text-xs font-bold flex items-center gap-1 cursor-pointer"
                     >
                       <ChevronLeft className="w-4 h-4" />
                       <span>Previous</span>
@@ -1006,20 +1354,17 @@ export const TrainView: React.FC = () => {
                           currentLiveItem
                         )
                       }
-                      className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Sparkles className="w-3.5 h-3.5 text-[#C91F46]" />
+                      <Sparkles className="w-3.5 h-3.5 text-[#22D3EE]" />
                       <span>Ask Coach</span>
                     </button>
 
                     <button
                       type="button"
-                      onClick={() => {
-                        discardActiveWorkout();
-                        setTrainSubMode('exercises', { pushHistory: false });
-                      }}
-                      aria-label="Discard workout"
-                      className="min-h-[44px] min-w-[44px] rounded-xl bg-[#F1F4F8] dark:bg-[#101722] hover:text-[#C91F46] flex items-center justify-center cursor-pointer"
+                      onClick={() => setFinishModalOpen(true)}
+                      aria-label="End or discard workout"
+                      className="min-h-[44px] min-w-[44px] rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] hover:text-[#E11D48] flex items-center justify-center cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -1028,23 +1373,23 @@ export const TrainView: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="rounded-3xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/[0.08] p-6 text-center space-y-3">
+            <div className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] p-6 text-center space-y-3">
               <h2 className="font-display text-2xl font-extrabold uppercase">No Workout Running</h2>
-              <p className="text-xs text-[#4B5B70] dark:text-[#B5C1D0]">
+              <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
                 Pick a muscle in Arena, build a Quick Train session, or tap an exercise to start.
               </p>
               <div className="flex flex-wrap justify-center gap-2">
                 <button
                   type="button"
                   onClick={() => setTrainSubMode('quick')}
-                  className="min-h-[44px] px-5 py-2 rounded-xl bg-[#C91F46] text-white text-xs font-extrabold cursor-pointer"
+                  className="min-h-[44px] px-5 py-2 rounded-xl bg-[#E11D48] text-white text-xs font-extrabold cursor-pointer"
                 >
                   Open Quick Train
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveSection('today')}
-                  className="min-h-[44px] px-5 py-2 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] text-xs font-bold cursor-pointer"
+                  className="min-h-[44px] px-5 py-2 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] text-xs font-bold cursor-pointer"
                 >
                   Back to Arena
                 </button>
@@ -1054,35 +1399,98 @@ export const TrainView: React.FC = () => {
         </div>
       )}
 
-      {/* 2-COLUMN GROUPED EQUIPMENT BOTTOM SHEET (GYM MODE) */}
+      {/* CUSTOM FINISH WORKOUT CONFIRMATION MODAL */}
+      {finishModalOpen && activeWorkout && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setFinishModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/10 dark:border-white/15 p-5 pb-safe space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#E11D48]/15 border border-[#E11D48]/35 flex items-center justify-center shrink-0">
+                <AlertCircle className="w-5 h-5 text-[#E11D48]" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F5F7FA]">
+                  {completionSummary.hasAnyCompletedSet
+                    ? 'Finish your workout?'
+                    : 'No sets completed yet.'}
+                </h2>
+                <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
+                  {completionSummary.hasAnyCompletedSet
+                    ? `You completed ${completionSummary.completedSetsTotal} of ${completionSummary.plannedSetsTotal} sets across ${completionSummary.completedExercisesCount} ${
+                        completionSummary.completedExercisesCount === 1 ? 'exercise' : 'exercises'
+                      } (${completionSummary.skippedExercisesCount} skipped). Only exercises with completed sets will be saved.`
+                    : 'Zero sets have been marked done yet. Empty workouts are not saved to your history.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              {completionSummary.hasAnyCompletedSet && (
+                <button
+                  type="button"
+                  disabled={savingWorkout}
+                  onClick={() => void handleFinishSession()}
+                  className="w-full min-h-[48px] rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {savingWorkout ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                  <span>Save Completed Sets</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setFinishModalOpen(false)}
+                className="w-full min-h-[46px] rounded-2xl bg-[#F1F5F9] dark:bg-[#0C111B] text-[#101828] dark:text-[#F5F7FA] text-xs font-extrabold cursor-pointer"
+              >
+                Continue Workout
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDiscardSession}
+                className="w-full min-h-[44px] rounded-2xl border border-[#E11D48]/35 text-[#E11D48] text-xs font-bold cursor-pointer"
+              >
+                Discard Session
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 7-GROUP EQUIPMENT BOTTOM SHEET (GYM MODE) */}
       {gearModalOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setGearModalOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/10 dark:border-white/15 p-5 pb-safe space-y-4 max-h-[88vh] overflow-y-auto"
+            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/10 dark:border-white/15 p-5 pb-safe space-y-4 max-h-[88vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#C91F46]">
-                  Gym Equipment
+                <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#E11D48]">
+                  Gym Equipment (7 Categories)
                 </div>
-                <h2 className="font-display text-2xl font-extrabold uppercase text-[#142131] dark:text-[#F5F7FA]">
+                <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F5F7FA]">
                   Select Available Gear
                 </h2>
-                <p className="text-xs text-[#4B5B70] dark:text-[#B5C1D0] mt-0.5">
-                  {activeGearList.length === 0
+                <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-0.5">
+                  {rawGearList.length === 0
                     ? 'Showing all gym equipment. Tap items to filter to exact gear matches.'
-                    : `${activeGearList.length} selected — showing exercises using only your selected equipment.`}
+                    : `${rawGearList.length} selected — strength exercises match your selected gear.`}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setGearModalOpen(false)}
                 aria-label="Close equipment picker"
-                className="min-h-[44px] min-w-[44px] rounded-xl bg-[#F1F4F8] dark:bg-[#101722] flex items-center justify-center cursor-pointer"
+                className="min-h-[44px] min-w-[44px] rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] flex items-center justify-center cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1091,12 +1499,15 @@ export const TrainView: React.FC = () => {
             <div className="space-y-4">
               {EQUIPMENT_GROUPS.map((group) => (
                 <div key={group.label} className="space-y-2">
-                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#4B5B70] dark:text-[#B5C1D0]">
-                    {group.label}
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#475569] dark:text-[#94A3B8] flex items-center justify-between">
+                    <span>{group.label}</span>
+                    {group.isCardio && (
+                      <span className="text-[10px] font-semibold text-[#22D3EE]">Conditioning</span>
+                    )}
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     {group.items.map((eq) => {
-                      const active = activeGearList.includes(eq);
+                      const active = rawGearList.includes(eq);
                       return (
                         <button
                           key={eq}
@@ -1104,8 +1515,10 @@ export const TrainView: React.FC = () => {
                           onClick={() => handleToggleGearItem(eq)}
                           className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-1.5 text-left cursor-pointer transition-colors ${
                             active
-                              ? 'bg-[#C91F46] text-white'
-                              : 'bg-[#F1F4F8] dark:bg-[#101722] text-[#142131] dark:text-[#F5F7FA]'
+                              ? group.isCardio
+                                ? 'bg-[#22D3EE] text-[#0C111B]'
+                                : 'bg-[#E11D48] text-white'
+                              : 'bg-[#F1F5F9] dark:bg-[#0C111B] text-[#101828] dark:text-[#F5F7FA]'
                           }`}
                         >
                           <span className="leading-tight">{eq}</span>
@@ -1122,14 +1535,14 @@ export const TrainView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setScannedEquipment([])}
-                className="min-h-[44px] rounded-xl bg-[#F1F4F8] dark:bg-[#101722] text-xs font-bold text-[#142131] dark:text-[#F5F7FA] cursor-pointer"
+                className="min-h-[44px] rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] text-xs font-bold text-[#101828] dark:text-[#F5F7FA] cursor-pointer"
               >
                 Clear All
               </button>
               <button
                 type="button"
                 onClick={() => setGearModalOpen(false)}
-                className="min-h-[44px] rounded-xl bg-[#C91F46] text-white text-xs font-extrabold cursor-pointer"
+                className="min-h-[44px] rounded-xl bg-[#E11D48] text-white text-xs font-extrabold cursor-pointer"
               >
                 Done ({filteredExercises.length})
               </button>

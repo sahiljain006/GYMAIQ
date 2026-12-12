@@ -49,9 +49,37 @@ import {
   computeStreakDays,
   generateWeeklySchedule,
   getTodayDateStr,
+  isHoldLikeExercise,
   isZeroEquipmentExercise,
   rescheduleMissedDay,
 } from '../utils/fitnessMath';
+
+const SECTION_TO_PATH: Record<AppSection, string> = {
+  today: '/',
+  train: '/train',
+  coach: '/ai-coach',
+  progress: '/progress',
+  profile: '/profile',
+};
+
+function parseSectionFromPathname(pathname: string): AppSection {
+  const clean = (pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
+  if (clean === '/train') return 'train';
+  if (clean === '/ai-coach' || clean === '/coach') return 'coach';
+  if (clean === '/progress') return 'progress';
+  if (clean === '/profile') return 'profile';
+  return 'today';
+}
+
+export interface WorkoutCompletionSummary {
+  completedSetsTotal: number;
+  plannedSetsTotal: number;
+  completedExercisesCount: number;
+  skippedExercisesCount: number;
+  totalExercisesCount: number;
+  hasAnyCompletedSet: boolean;
+  isFullyCompleted: boolean;
+}
 
 interface RichCoachExtras {
   mealPlan?: CoachMealItem[];
@@ -166,6 +194,7 @@ interface GymContextValue {
   updateActiveWorkout: (updater: (prev: ActiveWorkoutSession) => ActiveWorkoutSession) => void;
   replaceExerciseInActiveWorkout: (index: number, replacement: Exercise) => void;
   discardActiveWorkout: () => void;
+  getWorkoutCompletionSummary: () => WorkoutCompletionSummary;
   completeActiveWorkout: (summaryOverride?: {
     durationMinutes?: number;
     estimatedCalories?: number;
@@ -353,6 +382,26 @@ function normalizeActiveWorkout(raw: unknown): ActiveWorkoutSession | null {
     }
   }
 
+  const normalizedExercises: WorkoutSessionExercise[] = exercises.map((ex) => {
+    const catalogMatch = EXERCISES.find((c) => c.id === ex.exerciseId);
+    const isHold = isHoldLikeExercise({
+      exerciseId: ex.exerciseId,
+      name: ex.name,
+      isHoldExercise: ex.isHoldExercise ?? catalogMatch?.isHoldExercise,
+      movementType: ex.movementType,
+    });
+    const safeReps = isHold
+      ? Math.max(15, ex.durationSeconds || (ex.reps >= 10 ? ex.reps : catalogMatch?.defaultReps || 30))
+      : Math.max(1, ex.reps || catalogMatch?.defaultReps || 10);
+    return {
+      ...ex,
+      reps: safeReps,
+      movementType: isHold ? 'hold' : 'reps',
+      durationSeconds: isHold ? safeReps : undefined,
+      isHoldExercise: isHold,
+    };
+  });
+
   const restEndAtMs =
     typeof candidate.restEndAtMs === 'number' && candidate.restEndAtMs > now ? candidate.restEndAtMs : null;
 
@@ -361,8 +410,8 @@ function normalizeActiveWorkout(raw: unknown): ActiveWorkoutSession | null {
     title: typeof candidate.title === 'string' ? candidate.title : 'Workout Session',
     splitType: typeof candidate.splitType === 'string' ? candidate.splitType : 'Custom',
     location: candidate.location === 'Home' ? 'Home' : 'Gym',
-    exercises,
-    currentIndex: Math.max(0, Math.min(exercises.length - 1, Number(candidate.currentIndex) || 0)),
+    exercises: normalizedExercises,
+    currentIndex: Math.max(0, Math.min(normalizedExercises.length - 1, Number(candidate.currentIndex) || 0)),
     startedAtMs: Number(candidate.startedAtMs) || now,
     activeElapsedSec: recoveredElapsed,
     lastResumedAtMs: isPaused ? null : now,
@@ -392,7 +441,10 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const richExtrasByContentRef = useRef<Map<string, RichCoachExtras>>(new Map());
   const completingWorkoutRef = useRef(false);
 
-  const [activeSection, setActiveSectionState] = useState<AppSection>('today');
+  const [activeSection, setActiveSectionState] = useState<AppSection>(() => {
+    if (typeof window === 'undefined') return 'today';
+    return parseSectionFromPathname(window.location.pathname);
+  });
   const [trainSubMode, setTrainSubModeState] = useState<TrainSubMode>('exercises');
   const [trainLocation, setTrainLocation] = useState<TrainLocationMode>(() =>
     profile.trainingLocation === 'Home' ? 'Home' : 'Gym'
@@ -649,10 +701,23 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [authReady, firebaseUser, showToast, buildInitialProfilePayload]);
 
   // --- Navigation History & Browser Back Behavior ---
-  const pushBrowserHistoryMarker = useCallback(() => {
+  const pushBrowserHistoryMarker = useCallback((targetSection?: AppSection) => {
     if (typeof window === 'undefined') return;
     try {
-      window.history.pushState({ gymaiqNav: Date.now() }, '');
+      const nextUrl = targetSection ? SECTION_TO_PATH[targetSection] : window.location.pathname;
+      window.history.pushState({ gymaiqNav: Date.now(), section: targetSection }, '', nextUrl);
+    } catch {
+      // Ignore sandbox history errors
+    }
+  }, []);
+
+  const replaceBrowserHistoryUrl = useCallback((section: AppSection) => {
+    if (typeof window === 'undefined') return;
+    try {
+      const targetUrl = SECTION_TO_PATH[section];
+      if (window.location.pathname !== targetUrl) {
+        window.history.replaceState({ gymaiqNav: Date.now(), section }, '', targetUrl);
+      }
     } catch {
       // Ignore sandbox history errors
     }
@@ -683,17 +748,19 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const shouldPush = options?.pushHistory !== false && next !== activeSection;
       if (shouldPush) {
         setNavStack((prev) => [...prev.slice(-15), currentSnapshot()]);
-        pushBrowserHistoryMarker();
+        pushBrowserHistoryMarker(next);
+      } else if (next !== activeSection) {
+        replaceBrowserHistoryUrl(next);
       }
       setActiveSectionState(next);
     },
-    [activeSection, currentSnapshot, pushBrowserHistoryMarker]
+    [activeSection, currentSnapshot, pushBrowserHistoryMarker, replaceBrowserHistoryUrl]
   );
 
   const openProfileFromCurrent = useCallback(() => {
     if (activeSection === 'profile') return;
     setNavStack((prev) => [...prev.slice(-15), currentSnapshot()]);
-    pushBrowserHistoryMarker();
+    pushBrowserHistoryMarker('profile');
     setActiveSectionState('profile');
   }, [activeSection, currentSnapshot, pushBrowserHistoryMarker]);
 
@@ -702,7 +769,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const shouldPush = options?.pushHistory !== false && (mode !== trainSubMode || activeSection !== 'train');
       if (shouldPush) {
         setNavStack((prev) => [...prev.slice(-15), currentSnapshot()]);
-        pushBrowserHistoryMarker();
+        pushBrowserHistoryMarker(activeSection === 'train' ? 'train' : undefined);
       }
       setTrainSubModeState(mode);
     },
@@ -724,7 +791,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const jumpToMuscleExercises = useCallback(
     (region: MuscleRegion, muscleId?: MuscleId) => {
       setNavStack((prev) => [...prev.slice(-15), currentSnapshot()]);
-      pushBrowserHistoryMarker();
+      pushBrowserHistoryMarker('train');
       if (muscleId) setSelectedAnatomyMuscle(muscleId);
       setSelectedMuscleRegion(region);
       setTrainSubModeState('exercises');
@@ -733,44 +800,60 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [currentSnapshot, pushBrowserHistoryMarker]
   );
 
-  const goBack = useCallback((): boolean => {
-    // 1. Dismiss topmost registered panel/overlay/modal handler
-    for (let i = backHandlersRef.current.length - 1; i >= 0; i--) {
-      if (backHandlersRef.current[i].handler()) {
+  const goBack = useCallback(
+    (fromPopState = false): boolean => {
+      // 1. Dismiss topmost registered panel/overlay/modal handler
+      for (let i = backHandlersRef.current.length - 1; i >= 0; i--) {
+        if (backHandlersRef.current[i].handler()) {
+          return true;
+        }
+      }
+      // 2. Dismiss inspected exercise demo modal back to list at preserved scroll
+      if (inspectedExercise) {
+        setInspectedExerciseState(null);
         return true;
       }
-    }
-    // 2. Dismiss inspected exercise demo modal back to list at preserved scroll
-    if (inspectedExercise) {
-      setInspectedExerciseState(null);
-      return true;
-    }
-    // 3. Dismiss Auth modal if open
-    if (authModalOpen) {
-      setAuthModalOpen(false);
-      return true;
-    }
-    // 4. Pop navigation snapshot stack
-    if (navStack.length > 0) {
-      const prev = navStack[navStack.length - 1];
-      setNavStack((s) => s.slice(0, -1));
-      setActiveSectionState(prev.section);
-      setTrainSubModeState(prev.trainSubMode);
-      setTrainLocation(prev.trainLocation);
-      setSelectedMuscleRegion(prev.selectedMuscleRegion);
-      setSelectedAnatomyMuscle(prev.selectedAnatomyMuscle);
-      setArenaSelectedMuscle(prev.arenaSelectedMuscle);
-      if (typeof prev.exerciseIndex === 'number') {
-        setActiveWorkout((aw) => (aw ? { ...aw, currentIndex: Math.min(aw.exercises.length - 1, Math.max(0, prev.exerciseIndex!)) } : aw));
+      // 3. Dismiss Auth modal if open
+      if (authModalOpen) {
+        setAuthModalOpen(false);
+        return true;
       }
-      return true;
-    }
-    if (activeSection !== 'today') {
-      setActiveSectionState('today');
-      return true;
-    }
-    return false;
-  }, [inspectedExercise, authModalOpen, navStack, activeSection]);
+      // 4. Pop navigation snapshot stack
+      if (navStack.length > 0) {
+        const prev = navStack[navStack.length - 1];
+        setNavStack((s) => s.slice(0, -1));
+        setActiveSectionState(prev.section);
+        setTrainSubModeState(prev.trainSubMode);
+        setTrainLocation(prev.trainLocation);
+        setSelectedMuscleRegion(prev.selectedMuscleRegion);
+        setSelectedAnatomyMuscle(prev.selectedAnatomyMuscle);
+        setArenaSelectedMuscle(prev.arenaSelectedMuscle);
+        if (!fromPopState) {
+          replaceBrowserHistoryUrl(prev.section);
+        }
+        if (typeof prev.exerciseIndex === 'number') {
+          setActiveWorkout((aw) =>
+            aw ? { ...aw, currentIndex: Math.min(aw.exercises.length - 1, Math.max(0, prev.exerciseIndex!)) } : aw
+          );
+        }
+        return true;
+      }
+      if (fromPopState && typeof window !== 'undefined') {
+        const urlSection = parseSectionFromPathname(window.location.pathname);
+        if (urlSection !== activeSection) {
+          setActiveSectionState(urlSection);
+          return true;
+        }
+      }
+      if (activeSection !== 'today') {
+        setActiveSectionState('today');
+        if (!fromPopState) replaceBrowserHistoryUrl('today');
+        return true;
+      }
+      return false;
+    },
+    [inspectedExercise, authModalOpen, navStack, activeSection, replaceBrowserHistoryUrl]
+  );
 
   useEffect(() => {
     const onPopState = () => {
@@ -778,7 +861,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ignorePopStateRef.current = false;
         return;
       }
-      goBack();
+      goBack(true);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -1091,7 +1174,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const openCoachWithPrompt = useCallback(
     (prompt: string, currentExercise?: WorkoutSessionExercise | null) => {
       setNavStack((prev) => [...prev.slice(-15), currentSnapshot()]);
-      pushBrowserHistoryMarker();
+      pushBrowserHistoryMarker('coach');
       setInspectedExerciseState(null);
       setPendingCoachPrompt(prompt);
       setPendingCoachExercise(currentExercise ?? null);
@@ -1112,12 +1195,27 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   ) => {
     const mapped: WorkoutSessionExercise[] = (Array.isArray(exercisesInput) ? exercisesInput : []).map((item) => {
       if ('exerciseId' in item) {
+        const catalogMatch = EXERCISES.find((e) => e.id === item.exerciseId);
+        const isHold = isHoldLikeExercise({
+          exerciseId: item.exerciseId,
+          name: item.name,
+          isHoldExercise: item.isHoldExercise ?? catalogMatch?.isHoldExercise,
+          movementType: item.movementType,
+        });
+        const safeReps = isHold
+          ? Math.max(15, item.durationSeconds || (item.reps >= 10 ? item.reps : catalogMatch?.defaultReps || 30))
+          : Math.max(1, item.reps || catalogMatch?.defaultReps || 10);
         return {
           ...item,
           sets: item.sets || 3,
+          reps: safeReps,
           restSeconds: item.restSeconds || 45,
+          movementType: isHold ? 'hold' : 'reps',
+          durationSeconds: isHold ? safeReps : undefined,
+          isHoldExercise: isHold,
         };
       }
+      const isHold = Boolean(item.isHoldExercise);
       return {
         exerciseId: item.id,
         name: item.name,
@@ -1127,13 +1225,16 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         completedSets: 0,
         weightKg: isZeroEquipmentExercise(item) ? 0 : 12,
         targetMuscle: item.targetMuscle,
+        movementType: isHold ? 'hold' : 'reps',
+        durationSeconds: isHold ? item.defaultReps || 30 : undefined,
+        isHoldExercise: isHold,
       };
     });
 
     if (mapped.length === 0) return;
 
     setNavStack((prev) => [...prev.slice(-15), currentSnapshot()]);
-    pushBrowserHistoryMarker();
+    pushBrowserHistoryMarker('train');
     const now = Date.now();
     setActiveWorkout({
       id: `ws-${now}`,
@@ -1157,6 +1258,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addExerciseToWorkout = (exercise: Exercise) => {
     const zeroGear = isZeroEquipmentExercise(exercise);
     const inferredLocation: 'Gym' | 'Home' = zeroGear && trainLocation === 'Home' ? 'Home' : 'Gym';
+    const isHold = Boolean(exercise.isHoldExercise);
 
     if (!activeWorkout) {
       startQuickWorkout([exercise], `${exercise.name} Session`, inferredLocation, exercise.bodyPart);
@@ -1178,6 +1280,9 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         completedSets: 0,
         weightKg: zeroGear ? 0 : 12,
         targetMuscle: exercise.targetMuscle,
+        movementType: isHold ? 'hold' : 'reps',
+        durationSeconds: isHold ? exercise.defaultReps || 30 : undefined,
+        isHoldExercise: isHold,
       };
       return {
         ...prev,
@@ -1230,6 +1335,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const replaceExerciseInActiveWorkout = (index: number, replacement: Exercise) => {
+    const isHold = Boolean(replacement.isHoldExercise);
     setActiveWorkout((prev) => {
       if (!prev || index < 0 || index >= prev.exercises.length) return prev;
       const nextExercises = [...prev.exercises];
@@ -1242,6 +1348,9 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         completedSets: 0,
         weightKg: isZeroEquipmentExercise(replacement) ? 0 : 12,
         targetMuscle: replacement.targetMuscle,
+        movementType: isHold ? 'hold' : 'reps',
+        durationSeconds: isHold ? replacement.defaultReps || 30 : undefined,
+        isHoldExercise: isHold,
       };
       return { ...prev, exercises: nextExercises };
     });
@@ -1251,11 +1360,58 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setActiveWorkout(null);
   };
 
+  const getWorkoutCompletionSummary = useCallback((): WorkoutCompletionSummary => {
+    if (!activeWorkout || !Array.isArray(activeWorkout.exercises)) {
+      return {
+        completedSetsTotal: 0,
+        plannedSetsTotal: 0,
+        completedExercisesCount: 0,
+        skippedExercisesCount: 0,
+        totalExercisesCount: 0,
+        hasAnyCompletedSet: false,
+        isFullyCompleted: false,
+      };
+    }
+    const completedSetsTotal = activeWorkout.exercises.reduce(
+      (sum, ex) => sum + Math.max(0, Math.round(ex.completedSets || 0)),
+      0
+    );
+    const plannedSetsTotal = activeWorkout.exercises.reduce(
+      (sum, ex) => sum + Math.max(1, Math.round(ex.sets || 1)),
+      0
+    );
+    const completedExercisesCount = activeWorkout.exercises.filter((ex) => (ex.completedSets || 0) > 0).length;
+    const totalExercisesCount = activeWorkout.exercises.length;
+    const skippedExercisesCount = totalExercisesCount - completedExercisesCount;
+    const isFullyCompleted =
+      totalExercisesCount > 0 &&
+      activeWorkout.exercises.every((ex) => (ex.completedSets || 0) >= Math.max(1, ex.sets || 1));
+
+    return {
+      completedSetsTotal,
+      plannedSetsTotal,
+      completedExercisesCount,
+      skippedExercisesCount,
+      totalExercisesCount,
+      hasAnyCompletedSet: completedSetsTotal > 0,
+      isFullyCompleted,
+    };
+  }, [activeWorkout]);
+
   const completeActiveWorkout = async (summaryOverride?: {
     durationMinutes?: number;
     estimatedCalories?: number;
   }): Promise<{ log: WorkoutLog; newPrs: string[]; earnedXp: number } | null> => {
     if (!activeWorkout || completingWorkoutRef.current) return null;
+
+    // Never log or fabricate sets when 0 sets were actually completed
+    const completedEntries = activeWorkout.exercises.filter(
+      (ex) => Math.round(Number(ex.completedSets) || 0) >= 1
+    );
+    if (completedEntries.length === 0) {
+      return null;
+    }
+
     completingWorkoutRef.current = true;
 
     try {
@@ -1267,37 +1423,51 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const runningDelta = Math.max(0, Math.min(MAX_IDLE_ELAPSED_RECOVERY_SEC, rawDelta));
       const totalElapsedSec = (activeWorkout.activeElapsedSec || 0) + runningDelta;
 
-      const loggedExercises = activeWorkout.exercises.map((ex) => ({
-        exerciseId: ex.exerciseId,
-        name: ex.name,
-        setsCompleted: Math.max(1, ex.completedSets || ex.sets || 3),
-        repsPerSet: Math.max(1, ex.reps || 10),
-        weightKg: ex.weightKg || 0,
-      }));
+      const loggedExercises = completedEntries.map((ex) => {
+        const isHold = isHoldLikeExercise({
+          exerciseId: ex.exerciseId,
+          name: ex.name,
+          isHoldExercise: ex.isHoldExercise,
+          movementType: ex.movementType,
+        });
+        const setsCompleted = Math.max(1, Math.min(50, Math.round(ex.completedSets)));
+        const repsPerSet = isHold
+          ? Math.max(15, Math.round(ex.durationSeconds || ex.reps || 30))
+          : Math.max(1, Math.round(ex.reps || 10));
+        return {
+          exerciseId: ex.exerciseId,
+          name: ex.name,
+          setsCompleted,
+          repsPerSet,
+          weightKg: Math.max(0, Number(ex.weightKg) || 0),
+          movementType: isHold ? ('hold' as const) : ('reps' as const),
+          ...(isHold ? { durationSeconds: repsPerSet, isHold: true } : {}),
+        };
+      });
 
-      const totalSets = Math.max(
-        1,
-        loggedExercises.reduce((sum, item) => sum + item.setsCompleted, 0)
-      );
-      const totalReps = Math.max(
-        1,
-        loggedExercises.reduce((sum, item) => sum + item.setsCompleted * item.repsPerSet, 0)
+      const totalSets = loggedExercises.reduce((sum, item) => sum + item.setsCompleted, 0);
+      const totalReps = Math.min(
+        2000,
+        Math.max(
+          1,
+          loggedExercises.reduce((sum, item) => sum + item.setsCompleted * item.repsPerSet, 0)
+        )
       );
 
-      // Clean elapsed calculation capped realistically (never 638m from backgrounded sessions)
+      // Clean elapsed calculation capped realistically based ONLY on completed sets
       const computedMinutes =
         totalElapsedSec >= 60
           ? Math.max(1, Math.min(120, Math.round(totalElapsedSec / 60)))
-          : Math.max(2, Math.round(totalSets * 1.5));
+          : Math.max(1, Math.round(totalSets * 1.5));
 
       const elapsedMinutes = Math.max(1, Math.min(180, summaryOverride?.durationMinutes ?? computedMinutes));
 
       const targetMuscles = Array.from(
-        new Set(activeWorkout.exercises.map((ex) => ex.targetMuscle.replace(/_/g, ' ')))
+        new Set(completedEntries.map((ex) => ex.targetMuscle.replace(/_/g, ' ')))
       ).slice(0, 12);
 
       const estimatedCalories =
-        summaryOverride?.estimatedCalories ?? Math.max(35, Math.round(totalSets * 14 + elapsedMinutes * 4));
+        summaryOverride?.estimatedCalories ?? Math.max(15, Math.round(totalSets * 14 + elapsedMinutes * 4));
 
       const dateStr = getTodayDateStr();
 
@@ -1330,7 +1500,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         dateStr,
       };
 
-      const earnedXp = Math.max(40, totalSets * 15);
+      const earnedXp = Math.max(15, totalSets * 15);
       const nextXp = (profile.xp || 0) + earnedXp;
 
       const localEntry: WorkoutLog = {
@@ -1445,6 +1615,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     updateActiveWorkout,
     replaceExerciseInActiveWorkout,
     discardActiveWorkout,
+    getWorkoutCompletionSummary,
     completeActiveWorkout,
     workoutHistory,
     nutritionLogs,

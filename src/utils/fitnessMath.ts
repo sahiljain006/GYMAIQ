@@ -29,25 +29,73 @@ export const ELEVEN_MUSCLE_REGIONS: MuscleRegion[] = [
   'Calves',
 ];
 
+const KNOWN_HOLD_IDS = new Set([
+  'forearm-plank',
+  'side-plank-hold',
+  'bodyweight-forearm-hold',
+  'self-resisted-bicep-hold',
+]);
+
+export function isHoldLikeExercise(ex: {
+  id?: string;
+  exerciseId?: string;
+  name?: string;
+  isHoldExercise?: boolean;
+  movementType?: 'reps' | 'hold';
+}): boolean {
+  if (ex.isHoldExercise === true || ex.movementType === 'hold') return true;
+  const id = ex.exerciseId || ex.id || '';
+  if (id && KNOWN_HOLD_IDS.has(id)) return true;
+  if (ex.name && /\b(plank|isometric.*hold|static\s*hold)\b/i.test(ex.name)) return true;
+  return false;
+}
+
 export function formatExercisePrescription(
-  ex: Pick<Exercise, 'defaultReps' | 'defaultSets' | 'isHoldExercise'> | { reps: number; sets: number; isHoldExercise?: boolean }
+  ex:
+    | (Pick<Exercise, 'id' | 'name' | 'defaultReps' | 'defaultSets' | 'isHoldExercise'> & {
+        durationSeconds?: number;
+        movementType?: 'reps' | 'hold';
+      })
+    | {
+        exerciseId?: string;
+        name?: string;
+        reps: number;
+        sets: number;
+        isHoldExercise?: boolean;
+        movementType?: 'reps' | 'hold';
+        durationSeconds?: number;
+      }
 ): string {
   const sets = 'defaultSets' in ex ? ex.defaultSets : ex.sets;
-  const reps = 'defaultReps' in ex ? ex.defaultReps : ex.reps;
-  if (ex.isHoldExercise) {
-    return `${sets} sets × ${reps} sec hold`;
+  const rawReps = 'defaultReps' in ex ? ex.defaultReps : ex.reps;
+  const isHold = isHoldLikeExercise(ex);
+  if (isHold) {
+    const secs = Math.max(15, ex.durationSeconds || rawReps || 30);
+    return `${sets} ${sets === 1 ? 'set' : 'sets'} × ${secs} sec hold`;
   }
-  return `${sets} sets × ${reps} reps`;
+  return `${sets} ${sets === 1 ? 'set' : 'sets'} × ${rawReps} reps`;
 }
 
 export function estimateSetDurationSeconds(
-  ex: Pick<Exercise, 'defaultReps' | 'isHoldExercise'> | { reps: number; isHoldExercise?: boolean }
+  ex:
+    | (Pick<Exercise, 'id' | 'name' | 'defaultReps' | 'isHoldExercise'> & {
+        durationSeconds?: number;
+        movementType?: 'reps' | 'hold';
+      })
+    | {
+        exerciseId?: string;
+        name?: string;
+        reps: number;
+        isHoldExercise?: boolean;
+        movementType?: 'reps' | 'hold';
+        durationSeconds?: number;
+      }
 ): number {
-  const reps = 'defaultReps' in ex ? ex.defaultReps : ex.reps;
-  if (ex.isHoldExercise) {
-    return Math.max(15, reps);
+  const rawReps = 'defaultReps' in ex ? ex.defaultReps : ex.reps;
+  if (isHoldLikeExercise(ex)) {
+    return Math.max(15, ex.durationSeconds || rawReps || 30);
   }
-  return Math.max(25, Math.min(60, Math.round(reps * 3)));
+  return Math.max(25, Math.min(60, Math.round(rawReps * 3)));
 }
 
 export function getExerciseMuscleRegions(ex: Exercise): MuscleRegion[] {
@@ -355,18 +403,37 @@ export function computeMuscleRecovery(
   });
 }
 
-export function estimateWorkoutDurationMinutes(exercises: Array<{ sets?: number; restSeconds?: number }>): number {
+export function estimateWorkoutDurationMinutes(
+  exercises: Array<{
+    exerciseId?: string;
+    name?: string;
+    sets?: number;
+    reps?: number;
+    restSeconds?: number;
+    isHoldExercise?: boolean;
+    movementType?: 'reps' | 'hold';
+    durationSeconds?: number;
+  }>
+): number {
   const safeList = Array.isArray(exercises) ? exercises : [];
   if (safeList.length === 0) return 10;
+  const warmUpSec = safeList.length <= 2 ? 45 : 75;
   const totalSec = safeList.reduce((sum, ex, idx) => {
-    const sets = ex?.sets || 3;
-    const rest = ex?.restSeconds || 45;
-    const workPerSetSec = 38;
+    const sets = Math.max(1, ex?.sets || 3);
+    const rest = Math.max(15, ex?.restSeconds || 45);
+    const workPerSetSec = estimateSetDurationSeconds({
+      exerciseId: ex.exerciseId,
+      name: ex.name,
+      reps: ex.reps || 10,
+      isHoldExercise: ex.isHoldExercise,
+      movementType: ex.movementType,
+      durationSeconds: ex.durationSeconds,
+    });
     const restCount = Math.max(0, sets - 1);
-    const transitionSec = idx > 0 ? 45 : 0;
+    const transitionSec = idx > 0 ? 30 : 0;
     return sum + sets * workPerSetSec + restCount * rest + transitionSec;
-  }, 60); // 60s light prep
-  return Math.max(8, Math.min(90, Math.round(totalSec / 60)));
+  }, warmUpSec);
+  return Math.max(6, Math.min(90, Math.round(totalSec / 60)));
 }
 
 export function filterExercisesByContext(params: {
@@ -716,7 +783,7 @@ export function generateQuickDurationWorkout(params: {
   targetFocus?: MuscleRegion | 'Full Body';
 }): { title: string; exercises: WorkoutSessionExercise[]; estimatedCalories: number; estimatedMinutes: number } {
   const { minutes, location, equipment, goal, experience, targetFocus = 'Full Body' } = params;
-  const targetCount = minutes <= 10 ? 2 : minutes <= 20 ? 3 : minutes <= 30 ? 4 : 5;
+  const targetCount = minutes <= 10 ? 2 : minutes <= 20 ? 3 : minutes <= 30 ? 4 : minutes <= 40 ? 5 : 6;
 
   const pool = filterExercisesByContext({
     region: targetFocus === 'Full Body' ? 'All' : targetFocus,
@@ -745,11 +812,13 @@ export function generateQuickDurationWorkout(params: {
     if (!picked.some((p) => p.id === ex.id)) picked.push(ex);
   }
 
-  const setsPerEx = minutes <= 10 ? 2 : 3;
-  const restSeconds = minutes <= 15 ? 35 : minutes <= 30 ? 45 : 60;
+  // Calibrate sets and rest so estimated duration aligns faithfully with 10 / 20 / 30 / 40 min
+  const setsPerEx = minutes <= 10 ? 2 : minutes <= 20 ? 3 : minutes <= 30 ? 3 : 3;
+  const restSeconds = minutes <= 10 ? 35 : minutes <= 20 ? 45 : minutes <= 30 ? 50 : 60;
 
-  const exercises: WorkoutSessionExercise[] = picked.map((ex) => {
-    const reps = ex.isHoldExercise
+  let exercises: WorkoutSessionExercise[] = picked.map((ex) => {
+    const isHold = Boolean(ex.isHoldExercise);
+    const reps = isHold
       ? ex.defaultReps
       : goal === 'Lose body fat' || goal === 'Improve endurance'
         ? Math.max(ex.defaultReps, 12)
@@ -766,16 +835,27 @@ export function generateQuickDurationWorkout(params: {
       completedSets: 0,
       weightKg: isZeroEquipmentExercise(ex) ? 0 : 12,
       targetMuscle: ex.targetMuscle,
+      movementType: isHold ? 'hold' : 'reps',
+      durationSeconds: isHold ? reps : undefined,
+      isHoldExercise: isHold,
     };
   });
 
-  const estimatedMinutes = estimateWorkoutDurationMinutes(exercises);
+  // Fine-tune sets if duration overshoots or undershoots the selected budget
+  let est = estimateWorkoutDurationMinutes(exercises);
+  if (est > minutes + 3 && exercises.length > 2) {
+    exercises = exercises.map((ex, i) => (i >= 2 ? { ...ex, sets: Math.max(2, ex.sets - 1) } : ex));
+    est = estimateWorkoutDurationMinutes(exercises);
+  } else if (est < minutes - 4 && exercises.length >= 4) {
+    exercises = exercises.map((ex, i) => (i < 2 ? { ...ex, sets: Math.min(4, ex.sets + 1) } : ex));
+    est = estimateWorkoutDurationMinutes(exercises);
+  }
 
   return {
     title: `${minutes}-Min ${location} ${targetFocus === 'Full Body' ? 'Full Body' : targetFocus}`,
     exercises,
-    estimatedMinutes,
-    estimatedCalories: Math.round(estimatedMinutes * (goal === 'Lose body fat' ? 8.2 : 6.8)),
+    estimatedMinutes: est,
+    estimatedCalories: Math.round(est * (goal === 'Lose body fat' ? 8.2 : 6.8)),
   };
 }
 
@@ -940,3 +1020,155 @@ export function computeWorkoutDNA(profile: UserProfile, workouts: WorkoutLog[] =
     totalWorkouts: safeWorkouts.length,
   };
 }
+
+export function getLocalTimeGreeting(displayName?: string): { greeting: string; line: string } {
+  const hour = new Date().getHours();
+  const rawName = (displayName || '').trim();
+  const firstName = rawName && rawName !== 'Athlete' && rawName !== 'GYMAIQ Athlete' ? rawName.split(/\s+/)[0] : '';
+  const suffix = firstName ? `, ${firstName}` : '';
+
+  const dayOfYear = Math.floor(
+    (Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000
+  );
+
+  const lines = [
+    'Sharp focus on form makes every set count.',
+    'One deliberate session today moves the needle.',
+    'Controlled reps build muscle and protect joints.',
+    'Show up ready, track each set, leave stronger.',
+    'Consistency beats intensity when building real strength.',
+    'Clean technique turns minutes into measurable gains.',
+  ];
+
+  let greeting = `Ready to train${suffix}?`;
+  if (hour >= 4 && hour < 12) greeting = `Good morning${suffix}`;
+  else if (hour >= 12 && hour < 17) greeting = `Good afternoon${suffix}`;
+  else if (hour >= 17 && hour < 22) greeting = `Good evening${suffix}`;
+
+  return {
+    greeting,
+    line: lines[dayOfYear % lines.length],
+  };
+}
+
+export interface WeeklyMomentumDay {
+  dayLabel: string;
+  dateStr: string;
+  status: 'completed' | 'today-pending' | 'rest' | 'scheduled-future' | 'past-rest';
+  minutes: number;
+}
+
+export function computeWeeklyMomentum(
+  workouts: WorkoutLog[] = [],
+  plan: WorkoutPlan | null = null
+): {
+  days: WeeklyMomentumDay[];
+  completedCount: number;
+  targetCount: number;
+  totalMinutes: number;
+} {
+  const safeWorkouts = Array.isArray(workouts) ? workouts : [];
+  const today = new Date();
+  const jsDay = today.getDay(); // 0=Sun..6=Sat
+  const mondayOffset = (jsDay + 6) % 7; // 0 for Mon .. 6 for Sun
+  const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const scheduleByLabel = new Map(
+    (plan?.schedule || []).map((d) => [d.dayLabel, d])
+  );
+
+  const todayStr = getTodayDateStr();
+  let completedCount = 0;
+  let totalMinutes = 0;
+
+  const days: WeeklyMomentumDay[] = labels.map((label, idx) => {
+    const dateObj = new Date(today);
+    dateObj.setDate(today.getDate() - mondayOffset + idx);
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const d = String(dateObj.getDate()).padStart(2, '0');
+    const dateStr = `${y}-${m}-${d}`;
+
+    const dayWorkouts = safeWorkouts.filter((w) => w.dateStr === dateStr);
+    const minutes = dayWorkouts.reduce((sum, w) => sum + (Number(w.durationMinutes) || 0), 0);
+    const sched = scheduleByLabel.get(label);
+
+    if (dayWorkouts.length > 0) {
+      completedCount += 1;
+      totalMinutes += minutes;
+      return { dayLabel: label, dateStr, status: 'completed', minutes };
+    }
+    if (dateStr === todayStr) {
+      return {
+        dayLabel: label,
+        dateStr,
+        status: sched?.isRest ? 'rest' : 'today-pending',
+        minutes: 0,
+      };
+    }
+    if (dateStr > todayStr) {
+      return {
+        dayLabel: label,
+        dateStr,
+        status: sched?.isRest ? 'rest' : 'scheduled-future',
+        minutes: 0,
+      };
+    }
+    return {
+      dayLabel: label,
+      dateStr,
+      status: sched?.isRest ? 'rest' : 'past-rest',
+      minutes: 0,
+    };
+  });
+
+  const targetCount = Math.max(1, Math.min(7, plan?.daysPerWeek || 4));
+  return { days, completedCount, targetCount, totalMinutes };
+}
+
+export function computeCoachArenaInsight(params: {
+  profile: UserProfile;
+  workouts: WorkoutLog[];
+  recoveryEntries: MuscleRecoveryEntry[];
+  trainedToday: boolean;
+  hasActiveWorkout: boolean;
+}): { headline: string; body: string; ctaLabel: string; targetMuscle?: MuscleId } {
+  const { profile, workouts, recoveryEntries, trainedToday, hasActiveWorkout } = params;
+  if (hasActiveWorkout) {
+    return {
+      headline: 'Session in progress',
+      body: 'Jump straight back into your active sets with your timer and 3D cues ready.',
+      ctaLabel: 'Resume session',
+    };
+  }
+  if (trainedToday) {
+    return {
+      headline: 'Solid work completed today',
+      body: 'Prioritize hydration, 25–35g protein in your next meal, and light mobility before sleep.',
+      ctaLabel: 'Review Fuel & Progress',
+    };
+  }
+  if (!Array.isArray(workouts) || workouts.length === 0) {
+    const loc = profile.trainingLocation === 'Home' ? 'at home' : 'in your setup';
+    return {
+      headline: 'Start your baseline session',
+      body: `Pick a 10–30 minute routine tailored to ${profile.primaryGoal.toLowerCase()} ${loc} to unlock recovery tracking.`,
+      ctaLabel: 'Ask AI Coach',
+    };
+  }
+  const recovering = recoveryEntries.filter((r) => r.status === 'Recovering');
+  const readyPrimary = recoveryEntries.find((r) => r.status === 'Ready to train' || r.status === 'Needs attention');
+  if (recovering.length > 0 && readyPrimary) {
+    return {
+      headline: `Shift focus to ${readyPrimary.name.split('(')[0].trim()}`,
+      body: `${recovering[0].name.split('(')[0].trim()} is still recovering from recent sets. Training fresh muscles protects output and recovery.`,
+      ctaLabel: `Train ${readyPrimary.name.split('(')[0].trim()}`,
+      targetMuscle: readyPrimary.muscleId,
+    };
+  }
+  return {
+    headline: `Keep ${profile.primaryGoal.toLowerCase()} momentum steady`,
+    body: `Aim for ${profile.sessionDurationMin || 35} focused minutes with 1–2 reps left in reserve and clean tempo.`,
+    ctaLabel: 'Open AI Coach',
+  };
+}
+

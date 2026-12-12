@@ -6,12 +6,24 @@
     --font-display: 'Barlow Condensed', sans-serif;
     --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'JetBrains Mono', monospace;
-    --pulse-red: #C91F46;
-    --carbon-black: #101722;
-    --graphite: #1B2736;
-    --ice-white: #F5F7FA;
-    --support-grey: #B5C1D0;
-    --volt-lime: #C4F451;
+
+    /* Core GYMAIQ Studio Tokens */
+    --bg-dark: #0C111B;
+    --surface-dark: #151D2B;
+    --surface-dark-raised: #1D2738;
+    --bg-light: #F1F5F9;
+    --surface-light: #FFFFFF;
+    --text-light: #101828;
+    --muted-light: #475569;
+
+    /* Accents */
+    --pulse-red: #E11D48;
+    --crimson-bright: #FF365D;
+    --volt-lime: #C6F432;
+    --cyan-ai: #22D3EE;
+    --flame-orange: #FF8A34;
+    --emerald-done: #10D98A;
+    --violet-accent: #8B5CF6;
   }
 
   html {
@@ -34,34 +46,37 @@
   }
 }
 
-/* GYMAIQ Light Mode: Ice Steel (#F1F4F8) + White Surfaces (#FFFFFF) */
+/* GYMAIQ Light Mode: Ice Steel (#F1F5F9) + Crisp Studio White */
 .bg-sport-texture {
-  background-color: #F1F4F8;
+  background-color: #F1F5F9;
   background-image:
-    radial-gradient(circle at 10% 4%, rgba(201, 31, 70, 0.04) 0%, transparent 38%),
-    radial-gradient(circle at 90% 10%, rgba(20, 33, 49, 0.03) 0%, transparent 35%);
+    radial-gradient(circle at 12% 4%, rgba(225, 29, 72, 0.045) 0%, transparent 38%),
+    radial-gradient(circle at 88% 12%, rgba(34, 211, 238, 0.04) 0%, transparent 35%);
   background-attachment: fixed;
 }
 
-/* GYMAIQ Dark Mode: Crimson Steel (#101722) + Raised Steel Surfaces (#1B2736) */
+/* GYMAIQ Dark Mode: Deep Obsidian Steel (#0C111B) + Graphite (#151D2B) */
 .dark .bg-sport-texture {
-  background-color: #101722;
+  background-color: #0C111B;
   background-image:
-    radial-gradient(circle at 12% 4%, rgba(201, 31, 70, 0.11) 0%, transparent 40%),
-    radial-gradient(circle at 88% 12%, rgba(27, 39, 54, 0.45) 0%, transparent 36%);
+    radial-gradient(circle at 14% 4%, rgba(225, 29, 72, 0.12) 0%, transparent 42%),
+    radial-gradient(circle at 88% 12%, rgba(34, 211, 238, 0.07) 0%, transparent 36%);
   background-attachment: fixed;
 }
 
-/* Subtle athletic speed-track lines for hero frame */
-.bg-hero-track {
-  background-image:
-    repeating-linear-gradient(
-      -34deg,
-      rgba(245, 247, 250, 0.025) 0px,
-      rgba(245, 247, 250, 0.025) 1.5px,
-      transparent 1.5px,
-      transparent 18px
-    );
+/* Arena 3D Studio Backdrop (never obscures WebGL with backdrop-blur) */
+.bg-arena-studio {
+  background:
+    radial-gradient(circle at 72% 45%, rgba(225, 29, 72, 0.11) 0%, rgba(225, 29, 72, 0.03) 34%, transparent 62%),
+    radial-gradient(circle at 26% 18%, rgba(34, 211, 238, 0.07) 0%, transparent 48%),
+    linear-gradient(155deg, #FFFFFF 0%, #E9EFF7 100%);
+}
+
+.dark .bg-arena-studio {
+  background:
+    radial-gradient(circle at 72% 46%, rgba(225, 29, 72, 0.22) 0%, rgba(225, 29, 72, 0.06) 36%, transparent 64%),
+    radial-gradient(circle at 22% 16%, rgba(34, 211, 238, 0.09) 0%, transparent 46%),
+    linear-gradient(155deg, #131B2A 0%, #0C111B 100%);
 }
 
 /* Safe area padding for iOS/Android standalone PWA bottom bar */
@@ -80,10 +95,21 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(181, 193, 208, 0.32);
+  background: rgba(148, 163, 184, 0.32);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #C91F46;
+  background: #E11D48;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

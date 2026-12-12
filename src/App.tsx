@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { ConfirmationResult, RecaptchaVerifier } from 'firebase/auth';
+import { Analytics } from '@vercel/analytics/react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GymProvider, useGym } from './context/GymContext';
 import { ExerciseInspectModal } from './components/ExerciseInspectModal';
@@ -512,7 +513,7 @@ const GymShell: React.FC = () => {
     toastMessage,
   } = useGym();
 
-  const [visitedTabs, setVisitedTabs] = useState<Set<AppSection>>(() => new Set(['today']));
+  const [visitedTabs, setVisitedTabs] = useState<Set<AppSection>>(() => new Set(['today', activeSection]));
   const scrollPositionsRef = useRef<Partial<Record<AppSection, number>>>({});
   const prevSectionRef = useRef<AppSection>(activeSection);
 
@@ -860,6 +861,7 @@ export default function App() {
     <ErrorBoundary>
       <GymProvider>
         <GymShell />
+        <Analytics />
       </GymProvider>
     </ErrorBoundary>
   );

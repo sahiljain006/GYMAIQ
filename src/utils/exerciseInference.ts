@@ -46,6 +46,8 @@ export function inferExerciseVisuals(
 
   let animationKey: ExerciseAnimationKey = 'idle';
   if (n.includes('wrist curl')) animationKey = 'wrist_curl';
+  else if (n.includes('self-resisted') || n.includes('isometric bicep')) animationKey = 'isometric_bicep_curl';
+  else if (n.includes('prone y-t') || n.includes('superman') || n.includes('snow angel')) animationKey = 'prone_y_row';
   else if (n.includes('gripper') || n.includes('squeeze')) animationKey = 'hand_gripper';
   else if (n.includes('hammer')) animationKey = 'hammer_curl';
   else if (n.includes('curl') && !n.includes('leg')) animationKey = 'bicep_curl';

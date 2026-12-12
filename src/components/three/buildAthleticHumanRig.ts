@@ -66,69 +66,69 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
 
   const isDark = theme === 'dark';
 
-  // Realistic sculpted athletic mannequin skin/polymer tones with natural subsurface-feel roughness
+  // Realistic sculpted athletic mannequin skin/polymer tones with natural studio sheen
   const baseBody = new THREE.MeshPhysicalMaterial({
-    color: isDark ? 0x3b4557 : 0xcad2df,
-    roughness: 0.48,
-    metalness: 0.06,
-    clearcoat: 0.14,
-    clearcoatRoughness: 0.45,
+    color: isDark ? 0x414d63 : 0xd0d9e6,
+    roughness: 0.44,
+    metalness: 0.08,
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.4,
   });
 
   const shortsMat = new THREE.MeshStandardMaterial({
-    color: isDark ? 0x161d29 : 0x222b3a,
-    roughness: 0.72,
-    metalness: 0.05,
+    color: isDark ? 0x131924 : 0x1e293b,
+    roughness: 0.68,
+    metalness: 0.08,
   });
 
   const hairMat = new THREE.MeshStandardMaterial({
-    color: isDark ? 0x1b2230 : 0x283244,
-    roughness: 0.78,
+    color: isDark ? 0x161d29 : 0x242f42,
+    roughness: 0.76,
     metalness: 0.05,
   });
 
   const jointMetal = new THREE.MeshStandardMaterial({
     color: isDark ? 0x2d3748 : 0xaeb8c8,
-    roughness: 0.46,
-    metalness: 0.12,
+    roughness: 0.44,
+    metalness: 0.15,
   });
 
   const muscleDefault = new THREE.MeshPhysicalMaterial({
-    color: isDark ? 0x4c586d : 0x99a4b8,
-    roughness: 0.4,
-    metalness: 0.08,
-    clearcoat: 0.16,
-    clearcoatRoughness: 0.42,
-  });
-
-  // Official Crimson (#C91F46) primary muscle activation
-  const primaryHighlight = new THREE.MeshPhysicalMaterial({
-    color: 0xc91f46,
-    emissive: new THREE.Color(0x83112d),
-    emissiveIntensity: 0.85,
-    roughness: 0.28,
-    metalness: 0.1,
-    clearcoat: 0.25,
-    clearcoatRoughness: 0.3,
-  });
-
-  // Volt Lime (#C4F451) selected-muscle highlight
-  const limeHighlight = new THREE.MeshPhysicalMaterial({
-    color: 0xc4f451,
-    emissive: new THREE.Color(0x527112),
-    emissiveIntensity: 0.72,
-    roughness: 0.28,
-    metalness: 0.08,
-    clearcoat: 0.25,
-    clearcoatRoughness: 0.3,
-  });
-
-  // Warm orange-amber secondary synergist highlight
-  const secondaryHighlight = new THREE.MeshStandardMaterial({
-    color: 0xff8a2b,
-    emissive: new THREE.Color(0x9a3412),
-    emissiveIntensity: 0.42,
+    color: isDark ? 0x52607a : 0x9aa6ba,
     roughness: 0.36,
+    metalness: 0.1,
+    clearcoat: 0.2,
+    clearcoatRoughness: 0.38,
+  });
+
+  // Official Crimson (#E11D48) primary muscle activation
+  const primaryHighlight = new THREE.MeshPhysicalMaterial({
+    color: 0xe11d48,
+    emissive: new THREE.Color(0x881337),
+    emissiveIntensity: 0.9,
+    roughness: 0.26,
+    metalness: 0.1,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.28,
+  });
+
+  // Electric Lime (#C6F432) selected-muscle highlight
+  const limeHighlight = new THREE.MeshPhysicalMaterial({
+    color: 0xc6f432,
+    emissive: new THREE.Color(0x557610),
+    emissiveIntensity: 0.78,
+    roughness: 0.26,
+    metalness: 0.08,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.28,
+  });
+
+  // Energetic Orange (#FF8A34) secondary synergist highlight
+  const secondaryHighlight = new THREE.MeshStandardMaterial({
+    color: 0xff8a34,
+    emissive: new THREE.Color(0x9a3412),
+    emissiveIntensity: 0.45,
+    roughness: 0.34,
     metalness: 0.12,
   });
 

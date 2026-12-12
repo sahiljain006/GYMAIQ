@@ -486,15 +486,32 @@ export async function logWorkoutSession(
   const path = `users/${uid}/workouts`;
   try {
     const cleanTargetMuscles = sanitizeStringArray(workout.targetMuscles, 12, 40);
-    const cleanExercises = Array.isArray(workout.exercises) && workout.exercises.length > 0
-      ? workout.exercises.slice(0, 25).map((ex) => ({
-          exerciseId: String(ex.exerciseId || 'custom').slice(0, 80),
-          name: String(ex.name || 'Exercise').trim().slice(0, 100) || 'Exercise',
-          setsCompleted: Math.max(1, Math.min(50, Math.round(Number(ex.setsCompleted) || 1))),
-          repsPerSet: Math.max(1, Math.min(200, Math.round(Number(ex.repsPerSet) || 1))),
-          weightKg: Math.max(0, Math.min(1000, Number(ex.weightKg) || 0)),
-        }))
-      : [{ exerciseId: 'custom', name: 'Workout', setsCompleted: 1, repsPerSet: 10, weightKg: 0 }];
+    const rawExercises = Array.isArray(workout.exercises) ? workout.exercises : [];
+    const completedOnly = rawExercises.filter((ex) => Math.round(Number(ex.setsCompleted) || 0) >= 1);
+    if (completedOnly.length === 0) {
+      return null;
+    }
+
+    const cleanExercises = completedOnly.slice(0, 25).map((ex) => ({
+      exerciseId: String(ex.exerciseId || 'custom').slice(0, 80),
+      name: String(ex.name || 'Exercise').trim().slice(0, 100) || 'Exercise',
+      setsCompleted: Math.max(1, Math.min(50, Math.round(Number(ex.setsCompleted)))),
+      repsPerSet: Math.max(1, Math.min(200, Math.round(Number(ex.repsPerSet) || 1))),
+      weightKg: Math.max(0, Math.min(1000, Number(ex.weightKg) || 0)),
+      ...(ex.movementType ? { movementType: ex.movementType } : {}),
+      ...(typeof ex.durationSeconds === 'number' && ex.durationSeconds > 0
+        ? { durationSeconds: Math.round(ex.durationSeconds) }
+        : {}),
+      ...(typeof ex.isHold === 'boolean' ? { isHold: ex.isHold } : {}),
+    }));
+
+    const actualTotalSets = cleanExercises.reduce((sum, item) => sum + item.setsCompleted, 0);
+    const actualTotalReps = cleanExercises.reduce(
+      (sum, item) => sum + item.setsCompleted * item.repsPerSet,
+      0
+    );
+    if (actualTotalSets < 1) return null;
+
     const cleanTitle = (workout.title || '').trim().slice(0, 100) || 'Workout Session';
     const cleanDateStr =
       (workout.dateStr || '').trim().length >= 4
@@ -508,8 +525,8 @@ export async function logWorkoutSession(
       location: (workout.location || 'Gym').slice(0, 32),
       durationMinutes: Math.max(1, Math.min(360, Math.round(Number(workout.durationMinutes) || 1))),
       estimatedCalories: Math.max(0, Math.min(5000, Math.round(Number(workout.estimatedCalories) || 0))),
-      totalSets: Math.max(1, Math.min(200, Math.round(Number(workout.totalSets) || 1))),
-      totalReps: Math.max(1, Math.min(2000, Math.round(Number(workout.totalReps) || 1))),
+      totalSets: Math.max(1, Math.min(200, actualTotalSets)),
+      totalReps: Math.max(1, Math.min(2000, actualTotalReps)),
       targetMuscles: cleanTargetMuscles.length > 0 ? cleanTargetMuscles : ['full body'],
       exercises: cleanExercises,
       dateStr: cleanDateStr,

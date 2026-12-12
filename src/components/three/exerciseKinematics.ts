@@ -702,6 +702,31 @@ export function applyExercisePose(
       break;
     }
 
+    case 'isometric_bicep_curl': {
+      // Right arm performs self-resisted curl while left hand presses gently down on right wrist
+      const curlWave = 0.35 + rep * 0.85;
+      rig.spine.rotation.x = showMistake ? Math.sin(phase) * 0.18 : 0.02;
+      rig.rightShoulder.rotation.set(showMistake ? -0.35 * rep : -0.1, -0.08, 0.12);
+      rig.rightElbow.rotation.set(-0.75 - curlWave * 1.15, 0, 0);
+      rig.leftShoulder.rotation.set(-0.46 - curlWave * 0.22, -0.58, -0.12);
+      rig.leftElbow.rotation.set(-1.38 - curlWave * 0.25, 0, 0);
+      break;
+    }
+
+    case 'prone_y_row': {
+      rig.props.mat.visible = true;
+      rig.pelvis.position.set(0, 0.13, -0.05);
+      rig.pelvis.rotation.set(Math.PI / 2, 0, 0);
+      rig.spine.rotation.x = showMistake ? -0.34 * rep : -0.16 * rep;
+      rig.chest.rotation.x = -0.14 * rep;
+      const pull = rep;
+      rig.leftShoulder.rotation.set(-2.35 + pull * 0.72, 0.15, -0.55 - pull * 0.35);
+      rig.rightShoulder.rotation.set(-2.35 + pull * 0.72, -0.15, 0.55 + pull * 0.35);
+      rig.leftElbow.rotation.set(-0.2 - pull * 0.95, 0, 0);
+      rig.rightElbow.rotation.set(-0.2 - pull * 0.95, 0, 0);
+      break;
+    }
+
     default: {
       // Subtle athletic idle breathing
       rig.chest.position.y = 0.24 + Math.sin(timeSec * 2) * 0.004;

@@ -109,6 +109,8 @@ export type ExerciseAnimationKey =
   | 'shrug'
   | 'wrist_curl'
   | 'close_pushup'
+  | 'isometric_bicep_curl'
+  | 'prone_y_row'
   | 'idle';
 
 export interface Exercise {
@@ -185,6 +187,9 @@ export interface WorkoutSessionExercise {
   completedSets: number;
   weightKg?: number;
   targetMuscle: MuscleId;
+  movementType?: 'reps' | 'hold';
+  durationSeconds?: number;
+  isHoldExercise?: boolean;
 }
 
 export type CoachGender = 'male' | 'female';
@@ -221,6 +226,9 @@ export interface WorkoutLog {
     setsCompleted: number;
     repsPerSet: number;
     weightKg?: number;
+    movementType?: 'reps' | 'hold';
+    durationSeconds?: number;
+    isHold?: boolean;
   }>;
   dateStr: string;
   createdAt?: unknown;
@@ -265,6 +273,10 @@ export interface CoachStructuredExercise {
   name: string;
   sets: number;
   reps: number;
+  repetitions?: number;
+  durationSeconds?: number;
+  movementType?: 'reps' | 'hold';
+  isHoldExercise?: boolean;
   restSeconds: number;
   difficulty: string;
   equipment: string;
