@@ -1,12 +1,14 @@
-import { FirebaseApp, initializeApp } from 'firebase/app';
+import { FirebaseApp, getApp, getApps, initializeApp } from 'firebase/app';
 import {
   Auth,
+  browserLocalPersistence,
   ConfirmationResult,
   createUserWithEmailAndPassword,
   getAuth,
   GoogleAuthProvider,
   RecaptchaVerifier,
   sendPasswordResetEmail,
+  setPersistence,
   signInWithEmailAndPassword,
   signInWithPhoneNumber,
   signInWithPopup,
@@ -17,7 +19,6 @@ import {
   Firestore,
   getFirestore,
   doc,
-  getDocFromServer,
   getDoc,
   setDoc,
   updateDoc,
@@ -42,89 +43,44 @@ import {
 } from '../types/gym';
 
 /**
- * Direct Firebase SDK Configuration for `gymaiq-app`.
- * Never falls back to legacy applet bindings or legacy project/database IDs.
+ * Direct Firebase SDK Configuration exclusively for `gymaiq-app`
+ * and named Firestore database `ai-studio-461122e1-bd04-4ccf-8918-5cf685cf54c8`.
  */
-const LEGACY_BLOCKED_PROJECT_ID = 'natural-curve-7vr20';
-const LEGACY_BLOCKED_DB_ID = 'ai-studio-799ad71f-0515-43d8-b68c-599e8e560bd4';
+export const FIREBASE_PROJECT_ID = 'gymaiq-app' as const;
+export const FIREBASE_DATABASE_ID = 'ai-studio-461122e1-bd04-4ccf-8918-5cf685cf54c8' as const;
 
-const GYMAIQ_PUBLIC_CONFIG = {
-  projectId: 'gymaiq-app',
+const GYMAIQ_FIREBASE_CONFIG = {
   authDomain: 'gymaiq-app.firebaseapp.com',
+  projectId: 'gymaiq-app',
   storageBucket: 'gymaiq-app.firebasestorage.app',
   messagingSenderId: '243591385163',
   appId: '1:243591385163:web:d171447dfaf96be5867dce',
-  firestoreDatabaseId: 'ai-studio-461122e1-bd04-4ccf-8918-5cf685cf54c8',
 } as const;
 
-export interface DirectFirebaseConfig {
-  apiKey: string;
-  authDomain: string;
-  projectId: string;
-  storageBucket?: string;
-  messagingSenderId?: string;
-  appId: string;
-  firestoreDatabaseId?: string;
-}
+// Direct static Vite env access so Vite statically replaces it in production builds.
+const VITE_API_KEY = (import.meta.env.VITE_FIREBASE_API_KEY ?? '').trim();
 
-function readDirectGymaiqConfig(): { config: DirectFirebaseConfig | null; missingEnvVars: string[] } {
-  const env = import.meta.env as Record<string, string | undefined>;
-  const apiKey = (env.VITE_FIREBASE_API_KEY || '').trim();
-  const projectId = (env.VITE_FIREBASE_PROJECT_ID || GYMAIQ_PUBLIC_CONFIG.projectId).trim();
-  const authDomain = (env.VITE_FIREBASE_AUTH_DOMAIN || GYMAIQ_PUBLIC_CONFIG.authDomain).trim();
-  const storageBucket = (env.VITE_FIREBASE_STORAGE_BUCKET || GYMAIQ_PUBLIC_CONFIG.storageBucket).trim();
-  const messagingSenderId = (env.VITE_FIREBASE_MESSAGING_SENDER_ID || GYMAIQ_PUBLIC_CONFIG.messagingSenderId).trim();
-  const appId = (env.VITE_FIREBASE_APP_ID || GYMAIQ_PUBLIC_CONFIG.appId).trim();
-  const databaseId = (env.VITE_FIREBASE_DATABASE_ID || GYMAIQ_PUBLIC_CONFIG.firestoreDatabaseId).trim();
-
-  if (projectId === LEGACY_BLOCKED_PROJECT_ID || projectId !== 'gymaiq-app') {
-    console.warn(`Blocked invalid Firebase projectId "${projectId}". Expected "gymaiq-app".`);
-    return { config: null, missingEnvVars: ['VITE_FIREBASE_PROJECT_ID'] };
-  }
-  if (databaseId === LEGACY_BLOCKED_DB_ID || databaseId === '(default)' || !databaseId) {
-    console.warn(`Blocked invalid Firestore database ID "${databaseId}". Expected "${GYMAIQ_PUBLIC_CONFIG.firestoreDatabaseId}".`);
-    return { config: null, missingEnvVars: ['VITE_FIREBASE_DATABASE_ID'] };
-  }
-  if (!apiKey) {
-    return { config: null, missingEnvVars: ['VITE_FIREBASE_API_KEY'] };
-  }
-
-  return {
-    config: {
-      apiKey,
-      authDomain,
-      projectId,
-      storageBucket,
-      messagingSenderId: messagingSenderId || undefined,
-      appId,
-      firestoreDatabaseId: databaseId,
-    },
-    missingEnvVars: [],
-  };
-}
-
-const { config: directConfig, missingEnvVars } = readDirectGymaiqConfig();
-
-export const isFirebaseConfigured = Boolean(directConfig);
-export const MISSING_FIREBASE_ENV_VARS = missingEnvVars;
-export const FIREBASE_PROJECT_ID = directConfig?.projectId || GYMAIQ_PUBLIC_CONFIG.projectId;
-export const FIREBASE_DATABASE_ID =
-  directConfig?.firestoreDatabaseId || GYMAIQ_PUBLIC_CONFIG.firestoreDatabaseId;
-export const IS_TARGET_GYMAIQ_PROJECT = directConfig?.projectId === 'gymaiq-app';
+export const isFirebaseConfigured = VITE_API_KEY.length > 0;
+export const MISSING_FIREBASE_ENV_VARS = isFirebaseConfigured ? [] : ['VITE_FIREBASE_API_KEY'];
+export const IS_TARGET_GYMAIQ_PROJECT = true;
 
 let app: FirebaseApp | null = null;
 export let auth: Auth | null = null;
 export let db: Firestore | null = null;
 
-if (directConfig) {
-  app = initializeApp(directConfig);
+if (isFirebaseConfigured) {
+  const firebaseOptions = {
+    apiKey: VITE_API_KEY,
+    ...GYMAIQ_FIREBASE_CONFIG,
+  };
+  app = getApps().length > 0 ? getApp() : initializeApp(firebaseOptions);
   auth = getAuth(app);
-  db = directConfig.firestoreDatabaseId
-    ? getFirestore(app, directConfig.firestoreDatabaseId)
-    : getFirestore(app);
+  void setPersistence(auth, browserLocalPersistence).catch(() => {});
+  db = getFirestore(app, FIREBASE_DATABASE_ID);
 }
 
 const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 const PENDING_CONFIG_MESSAGE =
   'Cloud sign-in requires VITE_FIREBASE_API_KEY for gymaiq-app. Guest Mode keeps all workouts and AI Coach available locally.';
@@ -182,14 +138,7 @@ export function handleFirestoreError(
 }
 
 export async function testConnection(): Promise<void> {
-  if (!db) return;
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration: client is offline.');
-    }
-  }
+  // Verification happens via authenticated users/{uid} document operations.
 }
 
 export function formatFirebaseAuthError(err: unknown): string {
@@ -234,15 +183,21 @@ function requireAuth(): Auth {
 }
 
 export async function signInWithGoogle() {
-  return signInWithPopup(requireAuth(), googleProvider);
+  const activeAuth = requireAuth();
+  await setPersistence(activeAuth, browserLocalPersistence).catch(() => {});
+  return signInWithPopup(activeAuth, googleProvider);
 }
 
 export async function signInWithEmail(email: string, password: string) {
-  return signInWithEmailAndPassword(requireAuth(), email.trim(), password);
+  const activeAuth = requireAuth();
+  await setPersistence(activeAuth, browserLocalPersistence).catch(() => {});
+  return signInWithEmailAndPassword(activeAuth, email.trim(), password);
 }
 
 export async function signUpWithEmail(email: string, password: string, displayName?: string) {
-  const cred = await createUserWithEmailAndPassword(requireAuth(), email.trim(), password);
+  const activeAuth = requireAuth();
+  await setPersistence(activeAuth, browserLocalPersistence).catch(() => {});
+  const cred = await createUserWithEmailAndPassword(activeAuth, email.trim(), password);
   if (displayName && displayName.trim()) {
     await updateProfile(cred.user, { displayName: displayName.trim().slice(0, 80) }).catch(() => {});
   }
@@ -261,7 +216,9 @@ export async function sendPhoneOtp(
   phoneNumber: string,
   verifier: RecaptchaVerifier
 ): Promise<ConfirmationResult> {
-  return signInWithPhoneNumber(requireAuth(), phoneNumber.trim(), verifier);
+  const activeAuth = requireAuth();
+  await setPersistence(activeAuth, browserLocalPersistence).catch(() => {});
+  return signInWithPhoneNumber(activeAuth, phoneNumber.trim(), verifier);
 }
 
 export async function signOutUser() {
@@ -380,6 +337,22 @@ export async function createUserProfile(
     await setDoc(doc(db, 'users', uid), cleanPayload);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function ensureUserProfile(
+  uid: string,
+  fallbackProfile: Omit<UserProfile, 'userId' | 'createdAt' | 'updatedAt'>
+): Promise<void> {
+  if (!db) return;
+  const path = `users/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    if (!snap.exists()) {
+      await createUserProfile(uid, fallbackProfile);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
   }
 }
 
@@ -508,24 +481,41 @@ export function subscribeWorkouts(
 export async function logWorkoutSession(
   uid: string,
   workout: Omit<WorkoutLog, 'id' | 'userId' | 'createdAt'>
-): Promise<void> {
-  if (!db) return;
+): Promise<string | null> {
+  if (!db) return null;
   const path = `users/${uid}/workouts`;
   try {
-    await addDoc(collection(db, 'users', uid, 'workouts'), {
+    const cleanTargetMuscles = sanitizeStringArray(workout.targetMuscles, 12, 40);
+    const cleanExercises = Array.isArray(workout.exercises) && workout.exercises.length > 0
+      ? workout.exercises.slice(0, 25).map((ex) => ({
+          exerciseId: String(ex.exerciseId || 'custom').slice(0, 80),
+          name: String(ex.name || 'Exercise').trim().slice(0, 100) || 'Exercise',
+          setsCompleted: Math.max(1, Math.min(50, Math.round(Number(ex.setsCompleted) || 1))),
+          repsPerSet: Math.max(1, Math.min(200, Math.round(Number(ex.repsPerSet) || 1))),
+          weightKg: Math.max(0, Math.min(1000, Number(ex.weightKg) || 0)),
+        }))
+      : [{ exerciseId: 'custom', name: 'Workout', setsCompleted: 1, repsPerSet: 10, weightKg: 0 }];
+    const cleanTitle = (workout.title || '').trim().slice(0, 100) || 'Workout Session';
+    const cleanDateStr =
+      (workout.dateStr || '').trim().length >= 4
+        ? workout.dateStr.trim().slice(0, 20)
+        : new Date().toISOString().slice(0, 10);
+
+    const ref = await addDoc(collection(db, 'users', uid, 'workouts'), {
       userId: uid,
-      title: workout.title.slice(0, 100),
+      title: cleanTitle,
       splitType: (workout.splitType || 'Custom').slice(0, 64),
       location: (workout.location || 'Gym').slice(0, 32),
-      durationMinutes: Math.max(1, Math.min(360, Math.round(workout.durationMinutes))),
-      estimatedCalories: Math.max(0, Math.min(5000, Math.round(workout.estimatedCalories))),
-      totalSets: Math.max(1, Math.min(200, Math.round(workout.totalSets))),
-      totalReps: Math.max(1, Math.min(2000, Math.round(workout.totalReps))),
-      targetMuscles: workout.targetMuscles.slice(0, 12),
-      exercises: workout.exercises.slice(0, 25),
-      dateStr: workout.dateStr.slice(0, 20),
+      durationMinutes: Math.max(1, Math.min(360, Math.round(Number(workout.durationMinutes) || 1))),
+      estimatedCalories: Math.max(0, Math.min(5000, Math.round(Number(workout.estimatedCalories) || 0))),
+      totalSets: Math.max(1, Math.min(200, Math.round(Number(workout.totalSets) || 1))),
+      totalReps: Math.max(1, Math.min(2000, Math.round(Number(workout.totalReps) || 1))),
+      targetMuscles: cleanTargetMuscles.length > 0 ? cleanTargetMuscles : ['full body'],
+      exercises: cleanExercises,
+      dateStr: cleanDateStr,
       createdAt: serverTimestamp(),
     });
+    return ref.id;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }

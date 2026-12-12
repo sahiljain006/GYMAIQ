@@ -34,16 +34,76 @@ import {
   X,
 } from 'lucide-react';
 
-const TrainView = lazy(() =>
+const CHUNK_RELOAD_GUARD_KEY = 'gymaiq_chunk_reload_at';
+const CHUNK_RELOAD_COOLDOWN_MS = 30_000;
+
+function isChunkLoadError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return (
+    msg.includes('Failed to fetch dynamically imported module') ||
+    msg.includes('Importing a module script failed') ||
+    msg.includes('Loading chunk') ||
+    msg.includes('ChunkLoadError')
+  );
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  importer: () => Promise<{ default: T }>
+) {
+  return lazy(async () => {
+    try {
+      return await importer();
+    } catch (err) {
+      if (typeof window !== 'undefined' && isChunkLoadError(err)) {
+        let shouldReload = false;
+        try {
+          const lastReload = Number(window.sessionStorage.getItem(CHUNK_RELOAD_GUARD_KEY) || '0');
+          if (Date.now() - lastReload >= CHUNK_RELOAD_COOLDOWN_MS) {
+            window.sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, String(Date.now()));
+            shouldReload = true;
+          }
+        } catch {
+          shouldReload = true;
+        }
+        if (shouldReload) {
+          if ('caches' in window) {
+            try {
+              const keys = await caches.keys();
+              await Promise.all(
+                keys
+                  .filter(
+                    (k) =>
+                      k.includes('workbox') ||
+                      k.includes('precache') ||
+                      k.includes('gymaiq-pages') ||
+                      k.includes('html')
+                  )
+                  .map((k) => caches.delete(k).catch(() => false))
+              );
+            } catch {
+              // Ignore cache delete errors
+            }
+          }
+          window.location.reload();
+          return new Promise<{ default: T }>(() => {});
+        }
+      }
+      throw err;
+    }
+  });
+}
+
+const TrainView = lazyWithRetry(() =>
   import('./components/views/TrainView').then((m) => ({ default: m.TrainView }))
 );
-const AiCoachView = lazy(() =>
+const AiCoachView = lazyWithRetry(() =>
   import('./components/views/AiCoachView').then((m) => ({ default: m.AiCoachView }))
 );
-const ProgressView = lazy(() =>
+const ProgressView = lazyWithRetry(() =>
   import('./components/views/ProgressView').then((m) => ({ default: m.ProgressView }))
 );
-const ProfileView = lazy(() =>
+const ProfileView = lazyWithRetry(() =>
   import('./components/views/ProfileView').then((m) => ({ default: m.ProfileView }))
 );
 

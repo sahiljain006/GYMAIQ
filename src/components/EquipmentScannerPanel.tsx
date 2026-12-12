@@ -63,13 +63,28 @@ async function compressImageToJpegBase64(fileOrBlob: Blob): Promise<{ base64: st
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        let dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        if (dataUrl.length > 2_800_000) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.62);
+        }
+        if (dataUrl.length > 3_200_000) {
+          const scale = 720 / Math.max(width, height);
+          const smallCanvas = document.createElement('canvas');
+          smallCanvas.width = Math.max(1, Math.round(width * scale));
+          smallCanvas.height = Math.max(1, Math.round(height * scale));
+          const smallCtx = smallCanvas.getContext('2d');
+          if (smallCtx) {
+            smallCtx.drawImage(img, 0, 0, smallCanvas.width, smallCanvas.height);
+            dataUrl = smallCanvas.toDataURL('image/jpeg', 0.65);
+          }
+        }
         resolve({ base64: dataUrl, previewUrl: dataUrl });
       };
-      img.onerror = () => reject(new Error('Invalid image file.'));
+      img.onerror = () =>
+        reject(new Error('Could not read that image format. Please use a JPEG, PNG, or WebP photo.'));
       img.src = String(reader.result);
     };
-    reader.onerror = () => reject(new Error('Failed to read image.'));
+    reader.onerror = () => reject(new Error('Failed to read selected image.'));
     reader.readAsDataURL(fileOrBlob);
   });
 }

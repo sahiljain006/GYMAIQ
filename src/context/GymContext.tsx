@@ -5,6 +5,7 @@ import {
   addNutritionLog,
   auth,
   createUserProfile,
+  ensureUserProfile,
   formatFirebaseAuthError,
   isFirebaseConfigured,
   logWorkoutSession,
@@ -22,7 +23,6 @@ import {
   subscribeUserProfile,
   subscribeWorkoutPlans,
   subscribeWorkouts,
-  testConnection,
   updateUserProfileFields,
 } from '../services/firebase';
 import {
@@ -516,12 +516,6 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [activeWorkout]);
 
   useEffect(() => {
-    if (isFirebaseConfigured) {
-      testConnection();
-    }
-  }, []);
-
-  useEffect(() => {
     if (!auth) {
       setAuthReady(true);
       return;
@@ -533,12 +527,50 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => unsub();
   }, []);
 
+  const buildInitialProfilePayload = useCallback(
+    (user: User): Omit<UserProfile, 'userId' | 'createdAt' | 'updatedAt'> => ({
+      displayName: user.displayName || 'GYMAIQ Athlete',
+      photoUrl: user.photoURL || undefined,
+      age: profile.age || 26,
+      heightCm: profile.heightCm || 175,
+      weightKg: profile.weightKg || 72,
+      gender: profile.gender || 'Male',
+      experienceLevel: profile.experienceLevel || 'Intermediate',
+      primaryGoal: profile.primaryGoal || 'Build muscle',
+      trainingLocation: profile.trainingLocation || 'Both',
+      equipment: [],
+      daysPerWeek: profile.daysPerWeek || 4,
+      weeklyTarget: profile.weeklyTarget || profile.daysPerWeek || 4,
+      sessionDurationMin: profile.sessionDurationMin || 40,
+      dietaryPreference: profile.dietaryPreference || 'Balanced High-Protein',
+      allergies: profile.allergies || '',
+      limitations: profile.limitations || '',
+      theme: profile.theme,
+      xp: 0,
+      streakDays: 0,
+      savedExerciseIds: [],
+      sorenessMap: {},
+      personalRecords: {},
+      onboardingComplete: true,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
   useEffect(() => {
     if (!authReady || !firebaseUser) {
       return;
     }
     const uid = firebaseUser.uid;
     let firstProfileCheck = true;
+
+    // Reset transient local arrays before live Firestore snapshots populate for this account
+    setCloudSyncError(null);
+    setWorkoutHistory([]);
+    setNutritionLogs([]);
+    setMeasurements([]);
+    setCoachMessages([]);
+    setWorkoutPlans([]);
 
     let syncErrorNotified = false;
     const handleSyncError = () => {
@@ -555,35 +587,10 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       (remoteProfile) => {
         if (remoteProfile) {
           setCloudSyncError(null);
-          const cleanRemote = normalizeProfile(remoteProfile, profile.theme);
-          setProfile((prev) => normalizeProfile(cleanRemote, prev.theme));
-          setScannedEquipmentState(cleanRemote.equipment || []);
+          setProfile((prev) => normalizeProfile(remoteProfile, prev.theme));
+          setScannedEquipmentState(Array.isArray(remoteProfile.equipment) ? remoteProfile.equipment : []);
         } else if (firstProfileCheck) {
-          const initial: Omit<UserProfile, 'userId' | 'createdAt' | 'updatedAt'> = {
-            displayName: firebaseUser.displayName || 'GYMAIQ Athlete',
-            photoUrl: firebaseUser.photoURL || undefined,
-            age: profile.age || 26,
-            heightCm: profile.heightCm || 175,
-            weightKg: profile.weightKg || 72,
-            gender: profile.gender || 'Male',
-            experienceLevel: profile.experienceLevel || 'Intermediate',
-            primaryGoal: profile.primaryGoal || 'Build muscle',
-            trainingLocation: profile.trainingLocation || 'Both',
-            equipment: [],
-            daysPerWeek: profile.daysPerWeek || 4,
-            weeklyTarget: profile.weeklyTarget || profile.daysPerWeek || 4,
-            sessionDurationMin: profile.sessionDurationMin || 40,
-            dietaryPreference: profile.dietaryPreference || 'Balanced High-Protein',
-            allergies: profile.allergies || '',
-            theme: profile.theme,
-            xp: 0,
-            streakDays: 0,
-            savedExerciseIds: [],
-            sorenessMap: {},
-            personalRecords: {},
-            onboardingComplete: true,
-          };
-          createUserProfile(uid, initial).catch(() => {
+          createUserProfile(uid, buildInitialProfilePayload(firebaseUser)).catch(() => {
             handleSyncError();
           });
         }
@@ -639,7 +646,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsubMeas();
       unsubPlans();
     };
-  }, [authReady, firebaseUser, showToast]);
+  }, [authReady, firebaseUser, showToast, buildInitialProfilePayload]);
 
   // --- Navigation History & Browser Back Behavior ---
   const pushBrowserHistoryMarker = useCallback(() => {
@@ -927,7 +934,13 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         onboardingComplete: true,
       };
       if (nextProfile.photoUrl) allowedPayload.photoUrl = nextProfile.photoUrl;
-      await updateUserProfileFields(firebaseUser.uid, allowedPayload).catch(() => {});
+      try {
+        await ensureUserProfile(firebaseUser.uid, buildInitialProfilePayload(firebaseUser));
+        await updateUserProfileFields(firebaseUser.uid, allowedPayload);
+        setCloudSyncError(null);
+      } catch {
+        showToast('Could not sync profile changes to gymaiq-app cloud.');
+      }
     } else {
       writeStoredJson('gymaiq_guest_profile', nextProfile);
     }
@@ -955,6 +968,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (firebaseUser) {
       try {
+        await ensureUserProfile(firebaseUser.uid, buildInitialProfilePayload(firebaseUser));
         await saveWorkoutPlan(firebaseUser.uid, plan);
         return;
       } catch {
@@ -993,6 +1007,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     if (firebaseUser) {
       try {
+        await ensureUserProfile(firebaseUser.uid, buildInitialProfilePayload(firebaseUser));
         await addNutritionLog(firebaseUser.uid, entry);
         return;
       } catch {
@@ -1026,6 +1041,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     if (firebaseUser) {
       try {
+        await ensureUserProfile(firebaseUser.uid, buildInitialProfilePayload(firebaseUser));
         await addBodyMeasurement(firebaseUser.uid, entry);
         return;
       } catch {
@@ -1050,6 +1066,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (firebaseUser && !msg.isError) {
       try {
+        await ensureUserProfile(firebaseUser.uid, buildInitialProfilePayload(firebaseUser));
         await saveCoachMessage(firebaseUser.uid, {
           role: msg.role,
           content: msg.content,
@@ -1327,12 +1344,14 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       if (firebaseUser) {
         try {
+          await ensureUserProfile(firebaseUser.uid, buildInitialProfilePayload(firebaseUser));
           await logWorkoutSession(firebaseUser.uid, logPayload);
           await updateUserProfileFields(firebaseUser.uid, {
             xp: nextXp,
             streakDays: nextStreak,
             personalRecords: nextPrsMap,
           });
+          setCloudSyncError(null);
         } catch {
           setWorkoutHistory(nextHistory);
           writeStoredJson('gymaiq_workout_history', nextHistory);

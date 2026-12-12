@@ -30,6 +30,7 @@ export interface EquipmentScanExercise {
 export interface EquipmentScanResponse {
   detectedEquipmentName?: string;
   purpose?: string;
+  musclesTrained?: string[];
   detectedItems: string[];
   matchedEquipmentCategories: string[];
   summary: string;
@@ -109,13 +110,22 @@ async function fetchWithTimeout(
 
 async function parseApiResponse<T>(res: Response, fallbackError: string): Promise<T> {
   const rawText = await res.text();
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  const trimmed = rawText.trimStart();
+  if (
+    contentType.includes('text/html') ||
+    trimmed.startsWith('<!DOCTYPE') ||
+    trimmed.startsWith('<!doctype') ||
+    trimmed.startsWith('<html')
+  ) {
+    throw new Error('Backend API returned HTML instead of JSON. Check server /api routing.');
+  }
+
   let parsed: Record<string, unknown> = {};
   try {
     parsed = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : {};
   } catch {
-    if (!res.ok) {
-      throw new Error(fallbackError);
-    }
+    throw new Error(fallbackError);
   }
   if (!res.ok) {
     const errMsg = typeof parsed.error === 'string' && parsed.error ? parsed.error : fallbackError;

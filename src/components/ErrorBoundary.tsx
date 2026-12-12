@@ -16,6 +16,28 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
     return { hasError: true, errorMessage: error.message || 'Unexpected application error' };
   }
 
+  private handleReload = async () => {
+    if (typeof window !== 'undefined' && 'caches' in window) {
+      try {
+        const keys = await caches.keys();
+        await Promise.all(
+          keys
+            .filter(
+              (k) =>
+                k.includes('workbox') ||
+                k.includes('precache') ||
+                k.includes('gymaiq-pages') ||
+                k.includes('html')
+            )
+            .map((k) => caches.delete(k).catch(() => false))
+        );
+      } catch {
+        // Ignore cache clearing errors
+      }
+    }
+    window.location.reload();
+  };
+
   render() {
     if (this.state.hasError) {
       return (
@@ -26,7 +48,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
             <p className="text-sm text-[#B5C1D0] mt-2 break-words">{this.state.errorMessage}</p>
             <button
               type="button"
-              onClick={() => window.location.reload()}
+              onClick={() => void this.handleReload()}
               className="mt-5 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#C91F46] text-white text-sm font-semibold inline-flex items-center gap-2 hover:bg-[#a9193a] cursor-pointer"
             >
               <RefreshCw className="w-4 h-4" />
