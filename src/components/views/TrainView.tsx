@@ -144,6 +144,7 @@ export const TrainView: React.FC = () => {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [gearModalOpen, setGearModalOpen] = useState(false);
   const [liveBrowseRegion, setLiveBrowseRegion] = useState<MuscleRegion | 'All'>('All');
+  const [visibleCount, setVisibleCount] = useState(24);
 
   // Quick Train builder state (10 | 20 | 30 | 40 min)
   const [quickMinutes, setQuickMinutes] = useState<10 | 20 | 30 | 40>(20);
@@ -402,6 +403,18 @@ export const TrainView: React.FC = () => {
     });
   }, [activeStrengthGear, trainLocation, liveBrowseRegion]);
 
+  const recentQuickIds = useMemo(
+    () =>
+      (Array.isArray(workoutHistory) ? workoutHistory.slice(0, 2) : [])
+        .flatMap((w) => (Array.isArray(w?.exercises) ? w.exercises.map((e) => e.exerciseId) : []))
+        .filter(Boolean),
+    [workoutHistory]
+  );
+
+  useEffect(() => {
+    setVisibleCount(24);
+  }, [trainLocation, libraryScope, selectedMuscleRegion, difficultyFilter, searchQuery, activeStrengthGear]);
+
   const quickWorkoutPreview = useMemo(
     () =>
       generateQuickDurationWorkout({
@@ -411,8 +424,9 @@ export const TrainView: React.FC = () => {
         goal: profile.primaryGoal,
         experience: profile.experienceLevel,
         targetFocus: quickFocus,
+        recentExerciseIds: recentQuickIds,
       }),
-    [quickMinutes, quickFocus, trainLocation, activeStrengthGear, profile.primaryGoal, profile.experienceLevel]
+    [quickMinutes, quickFocus, trainLocation, activeStrengthGear, profile.primaryGoal, profile.experienceLevel, recentQuickIds]
   );
 
   const liveExercises = Array.isArray(activeWorkout?.exercises) ? activeWorkout.exercises : [];
@@ -714,44 +728,44 @@ export const TrainView: React.FC = () => {
             </div>
           </div>
 
-          {/* 3 Clean Wrapped Sub-Mode Pills */}
-          <div className="flex flex-wrap items-center gap-2">
+          {/* 3 Clean Single-Row Sub-Mode Tabs */}
+          <div className="grid grid-cols-3 gap-1.5">
             <button
               type="button"
               onClick={() => setTrainSubMode('exercises')}
-              className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer border transition-colors ${
+              className={`min-h-[44px] min-w-0 px-2 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer border transition-colors whitespace-nowrap ${
                 trainSubMode === 'exercises'
                   ? 'bg-[#E11D48] text-white border-[#E11D48]'
                   : 'bg-[#FFFFFF] dark:bg-[#151C28] border-black/[0.08] dark:border-white/[0.08] text-[#475569] dark:text-[#94A3B8]'
               }`}
             >
-              <Dumbbell className="w-3.5 h-3.5" />
+              <Dumbbell className="hidden min-[380px]:inline w-3.5 h-3.5 shrink-0" />
               <span>Exercises</span>
             </button>
 
             <button
               type="button"
               onClick={() => setTrainSubMode('quick')}
-              className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer border transition-colors ${
+              className={`min-h-[44px] min-w-0 px-2 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer border transition-colors whitespace-nowrap ${
                 trainSubMode === 'quick'
                   ? 'bg-[#E11D48] text-white border-[#E11D48]'
                   : 'bg-[#FFFFFF] dark:bg-[#151C28] border-black/[0.08] dark:border-white/[0.08] text-[#475569] dark:text-[#94A3B8]'
               }`}
             >
-              <Zap className="w-3.5 h-3.5" />
+              <Zap className="hidden min-[380px]:inline w-3.5 h-3.5 shrink-0" />
               <span>Quick Train</span>
             </button>
 
             <button
               type="button"
               onClick={() => setTrainSubMode('scanner')}
-              className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer border transition-colors ${
+              className={`min-h-[44px] min-w-0 px-2 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer border transition-colors whitespace-nowrap ${
                 trainSubMode === 'scanner'
                   ? 'bg-[#E11D48] text-white border-[#E11D48]'
                   : 'bg-[#FFFFFF] dark:bg-[#151C28] border-black/[0.08] dark:border-white/[0.08] text-[#475569] dark:text-[#94A3B8]'
               }`}
             >
-              <Camera className="w-3.5 h-3.5" />
+              <Camera className="hidden min-[380px]:inline w-3.5 h-3.5 shrink-0" />
               <span>Scan Gear</span>
             </button>
           </div>
@@ -789,7 +803,29 @@ export const TrainView: React.FC = () => {
             </button>
           </div>
 
-          {/* Step 2: Compact Muscle Selector + Saved/Recent Quick Chips + Filters Toggle */}
+          {/* Step 2: Visible Search Bar Directly Below Home/Gym */}
+          <div className="min-h-[44px] flex items-center gap-2 px-3.5 rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08]">
+            <Search className="w-4 h-4 text-[#E11D48] shrink-0" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={`Search ${trainLocation.toLowerCase()} exercises...`}
+              className="w-full bg-transparent text-sm outline-none text-[#0B0F17] dark:text-[#F4F7FA]"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="p-1 text-[#475569] dark:text-[#94A3B8] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Step 3: Muscle Selector + Compact Filters Toggle */}
           <div className="flex items-center gap-2">
             <div className="flex-1 min-w-0">
               <label htmlFor="train-muscle-filter" className="sr-only">
@@ -825,6 +861,30 @@ export const TrainView: React.FC = () => {
             </button>
           </div>
 
+          {/* Difficulty Filter Panel (Always visible on desktop, toggled on mobile) */}
+          <div
+            className={`${
+              filtersOpen ? 'block' : 'hidden md:block'
+            } p-3 rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08]`}
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['All', 'Beginner', 'Intermediate', 'Advanced'] as const).map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => setDifficultyFilter(lvl)}
+                  className={`min-h-[40px] px-3 rounded-xl text-xs font-bold cursor-pointer ${
+                    difficultyFilter === lvl
+                      ? 'bg-[#E11D48] text-white'
+                      : 'bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#475569] dark:text-[#94A3B8]'
+                  }`}
+                >
+                  {lvl}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* All / Saved / Recently Viewed Scope Chips */}
           <div className="flex flex-wrap items-center gap-1.5">
             <button
@@ -836,7 +896,7 @@ export const TrainView: React.FC = () => {
                   : 'bg-[#FFFFFF] dark:bg-[#151C28] border-black/[0.08] dark:border-white/[0.08] text-[#475569] dark:text-[#94A3B8]'
               }`}
             >
-              All ({EXERCISES.length - 1})
+              All ({EXERCISES.filter((e) => e.animationKey !== 'idle').length})
             </button>
             <button
               type="button"
@@ -862,53 +922,6 @@ export const TrainView: React.FC = () => {
               <History className="w-3.5 h-3.5" />
               <span>Recent ({recentRankMap.size})</span>
             </button>
-          </div>
-
-          {/* Collapsible Search & Level Panel */}
-          <div
-            className={`${
-              filtersOpen ? 'block' : 'hidden md:block'
-            } p-3.5 rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] space-y-2.5`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex-1 min-w-[200px] min-h-[44px] flex items-center gap-2 px-3.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17]">
-                <Search className="w-4 h-4 text-[#E11D48] shrink-0" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={`Search ${trainLocation.toLowerCase()} exercises...`}
-                  className="w-full bg-transparent text-sm outline-none text-[#0B0F17] dark:text-[#F4F7FA]"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="Clear search"
-                    className="p-1 text-[#475569] dark:text-[#94A3B8] cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(['All', 'Beginner', 'Intermediate', 'Advanced'] as const).map((lvl) => (
-                  <button
-                    key={lvl}
-                    type="button"
-                    onClick={() => setDifficultyFilter(lvl)}
-                    className={`min-h-[44px] px-3 rounded-xl text-xs font-bold cursor-pointer ${
-                      difficultyFilter === lvl
-                        ? 'bg-[#E11D48] text-white'
-                        : 'bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#475569] dark:text-[#94A3B8]'
-                    }`}
-                  >
-                    {lvl}
-                  </button>
-                ))}
-              </div>
-            </div>
           </div>
 
           {/* Step 3: Equipment Summary + Edit Row (Shown in Gym Mode ONLY) */}
@@ -956,7 +969,12 @@ export const TrainView: React.FC = () => {
           {/* Exercise Count + Vertical Exercise List */}
           <div className="flex items-center justify-between px-1 text-xs text-[#475569] dark:text-[#94A3B8]">
             <span>
-              Showing <strong className="text-[#0B0F17] dark:text-[#F4F7FA]">{filteredExercises.length}</strong>{' '}
+              Showing{' '}
+              <strong className="text-[#0B0F17] dark:text-[#F4F7FA]">
+                {filteredExercises.length > visibleCount
+                  ? `1–${visibleCount} of ${filteredExercises.length}`
+                  : filteredExercises.length}
+              </strong>{' '}
               {trainLocation.toLowerCase()} {filteredExercises.length === 1 ? 'exercise' : 'exercises'}
             </span>
             {selectedMuscleRegion !== 'All' && (
@@ -1008,16 +1026,37 @@ export const TrainView: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="space-y-2.5 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
-              {filteredExercises.map((ex) => (
-                <ExercisePanelCard
-                  key={`lib-${trainLocation}-${ex.id}`}
-                  exercise={ex}
-                  variant="row"
-                  bodyweightOnly={trainLocation === 'Home'}
-                />
-              ))}
-            </div>
+            <>
+              <div className="space-y-2.5 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
+                {filteredExercises.slice(0, visibleCount).map((ex) => (
+                  <ExercisePanelCard
+                    key={`lib-${trainLocation}-${ex.id}`}
+                    exercise={ex}
+                    variant="row"
+                    bodyweightOnly={trainLocation === 'Home'}
+                  />
+                ))}
+              </div>
+
+              {filteredExercises.length > visibleCount && (
+                <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((prev) => prev + 24)}
+                    className="min-h-[44px] px-5 py-2 rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/15 hover:border-[#E11D48] text-xs font-extrabold text-[#0B0F17] dark:text-[#F4F7FA] cursor-pointer transition-colors"
+                  >
+                    Show 24 More ({filteredExercises.length - visibleCount} remaining)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount(filteredExercises.length)}
+                    className="min-h-[44px] px-4 py-2 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/[0.08] dark:border-white/[0.08] text-xs font-bold text-[#475569] dark:text-[#94A3B8] hover:text-[#0B0F17] dark:hover:text-[#F4F7FA] cursor-pointer"
+                  >
+                    Show All ({filteredExercises.length})
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       )}

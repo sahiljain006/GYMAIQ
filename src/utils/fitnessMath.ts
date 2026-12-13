@@ -1,9 +1,10 @@
 import { EXERCISES, MUSCLE_METADATA } from '../data/exercises';
-import { FOOD_DATABASE } from '../data/indianFoods';
+import { FOOD_DATABASE, FoodItem } from '../data/indianFoods';
 import {
   CoachMessage,
   DifficultyLevel,
   Exercise,
+  ExtraUserPrefs,
   FitnessGoal,
   MuscleId,
   MuscleRegion,
@@ -34,6 +35,16 @@ const KNOWN_HOLD_IDS = new Set([
   'side-plank-hold',
   'bodyweight-forearm-hold',
   'self-resisted-bicep-hold',
+  'isometric-chest-squeeze',
+  'dead-hang-grip-hold',
+  'hollow-body-hold',
+  'pallof-band-anti-rotation',
+  'dumbbell-farmers-walk',
+  'high-knees-conditioning',
+  'jumping-jacks-warmup',
+  'worlds-greatest-stretch',
+  'standing-hamstring-stretch',
+  'doorway-pec-stretch',
 ]);
 
 export function isHoldLikeExercise(ex: {
@@ -214,6 +225,7 @@ export function hasCompleteMacroProfile(profile: UserProfile): boolean {
 export interface DailyFuelSuggestion {
   hasMacroTargets: boolean;
   targets: MacroTargets | null;
+  foodId: string;
   mealName: string;
   servingLabel: string;
   proteinG: number;
@@ -224,20 +236,32 @@ export interface DailyFuelSuggestion {
   limitOrSwapTip: string;
 }
 
-export function getDailyFuelSuggestion(profile: UserProfile): DailyFuelSuggestion {
-  const hasMacros = hasCompleteMacroProfile(profile);
-  const targets = hasMacros ? calculateNutritionTargets(profile) : null;
-  const diet = (profile?.dietaryPreference || 'Balanced').toLowerCase();
+export type FuelDietFilter = 'Auto' | 'Vegetarian' | 'Eggetarian' | 'Non-Vegetarian' | 'Vegan';
+
+export function getFuelMealOptions(
+  profile: UserProfile,
+  extraPrefs?: Partial<ExtraUserPrefs>,
+  dietOverride: FuelDietFilter = 'Auto'
+): FoodItem[] {
+  const diet = (
+    dietOverride !== 'Auto' ? dietOverride : profile?.dietaryPreference || 'Balanced'
+  ).toLowerCase();
   const allergiesRaw = (profile?.allergies || '').toLowerCase();
   const allergyTokens = allergiesRaw
     .split(/[,;/]+/)
     .map((s) => s.trim())
     .filter(Boolean);
 
-  const isVeg = diet.includes('veg') && !diet.includes('non');
+  const isVegan = diet.includes('vegan');
+  const isVeg = !isVegan && diet.includes('veg') && !diet.includes('non');
   const isEgg = diet.includes('egg');
 
-  const safeFoods = FOOD_DATABASE.filter((f) => {
+  const dislikedSet = new Set(extraPrefs?.dislikedFoodIds || []);
+  const likedSet = new Set(extraPrefs?.likedFoodIds || []);
+  const favoriteSet = new Set(extraPrefs?.favoriteFoodIds || []);
+
+  const compatible = FOOD_DATABASE.filter((f) => {
+    if (isVegan && !f.vegan) return false;
     if (isVeg && f.dietType !== 'Vegetarian') return false;
     if (isEgg && f.dietType === 'Non-Vegetarian') return false;
     const itemAllergens = (f.allergens || []).map((a) => a.toLowerCase());
@@ -251,24 +275,73 @@ export function getDailyFuelSuggestion(profile: UserProfile): DailyFuelSuggestio
     return true;
   });
 
-  // Prioritize Rajma Rice with Curd for veg when not allergic to dairy, else balanced safe option
-  const preferred =
-    safeFoods.find((f) => f.id === 'rajma-rice-curd') ||
-    safeFoods.find((f) => f.id === 'chana-pulao') ||
-    safeFoods.find((f) => f.id === 'chicken-breast') ||
-    safeFoods[0] ||
-    FOOD_DATABASE[1];
+  // Only exclude disliked meals if at least 1 compatible option remains
+  const nonDisliked = compatible.filter((f) => !dislikedSet.has(f.id));
+  const pool = nonDisliked.length > 0 ? nonDisliked : compatible.length > 0 ? compatible : FOOD_DATABASE;
+
+  const goal = profile?.primaryGoal || 'General fitness';
+  const scoreFood = (f: FoodItem): number => {
+    let score = 0;
+    if (favoriteSet.has(f.id)) score += 45;
+    if (likedSet.has(f.id)) score += 20;
+    // Prefer composed balanced meals over raw single ingredients in top suggestions
+    if (f.category === 'Indian Staple' || f.category === 'High-Protein') score += 12;
+    if (f.calories >= 210 && f.calories <= 520) score += 10;
+
+    const proteinPer100Kcal = f.calories > 0 ? (f.proteinG / f.calories) * 100 : 0;
+    if (goal === 'Lose body fat') {
+      score += proteinPer100Kcal * 3.5;
+      if (f.calories <= 360) score += 12;
+      if (f.fiberG >= 5) score += 8;
+    } else if (goal === 'Build muscle' || goal === 'Build strength') {
+      score += f.proteinG * 1.1;
+      if (f.proteinG >= 18) score += 12;
+    } else if (goal === 'Gain healthy weight') {
+      score += f.calories * 0.05 + f.proteinG * 0.7;
+    } else if (goal === 'Improve endurance') {
+      score += f.carbsG * 0.35 + f.proteinG * 0.8;
+    } else {
+      score += f.proteinG * 0.9 + f.fiberG * 0.7;
+    }
+
+    // Gentle preference when diet is Non-Veg / Egg to highlight those staples fairly too
+    if (diet.includes('non') && f.dietType === 'Non-Vegetarian') score += 8;
+    if (isEgg && f.dietType === 'Eggetarian') score += 8;
+    return score;
+  };
+
+  return [...pool].sort((a, b) => scoreFood(b) - scoreFood(a));
+}
+
+export function getDailyFuelSuggestion(
+  profile: UserProfile,
+  extraPrefs?: Partial<ExtraUserPrefs>,
+  mealIndex = 0,
+  dietOverride: FuelDietFilter = 'Auto'
+): DailyFuelSuggestion {
+  const hasMacros = hasCompleteMacroProfile(profile);
+  const targets = hasMacros ? calculateNutritionTargets(profile) : null;
+  const allergiesRaw = (profile?.allergies || '').toLowerCase();
+  const allergyTokens = allergiesRaw
+    .split(/[,;/]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const ranked = getFuelMealOptions(profile, extraPrefs, dietOverride);
+  const safeIdx = ((mealIndex % ranked.length) + ranked.length) % ranked.length;
+  const preferred = ranked[safeIdx] || FOOD_DATABASE[0];
 
   const hasDairyAllergy = allergyTokens.some((t) => ['dairy', 'milk', 'lactose', 'curd', 'paneer'].includes(t));
   const limitOrSwapTip = hasDairyAllergy
-    ? 'Swap tip: pair dal or rajma with lemon juice and rice instead of curd for dairy-free protein.'
-    : diet.includes('lose') || profile?.primaryGoal === 'Lose body fat'
-      ? 'Limit added ghee/oil to 1 tsp and fill half your plate with high-fiber vegetables.'
-      : 'Limit sugary drinks and fried snacks; swap biscuits for roasted chana, curd, or a banana.';
+    ? 'Swap tip: pair dal, soya, or pesarattu with lemon and rice instead of dairy for clean protein.'
+    : profile?.primaryGoal === 'Lose body fat'
+      ? 'Keep added oil/ghee to 1 tsp and fill half your plate with high-fiber vegetables.'
+      : 'Swap sugary tea snacks or fried pakoras for roasted chana, sprouts chaat, or curd.';
 
   return {
     hasMacroTargets: hasMacros,
     targets,
+    foodId: preferred.id,
     mealName: preferred.name,
     servingLabel: preferred.servingSize,
     proteinG: Math.round(preferred.proteinG),
@@ -518,6 +591,12 @@ export function generateSmartDailyWorkout(
   const countTarget =
     (profile?.sessionDurationMin || 45) <= 25 ? 3 : (profile?.sessionDurationMin || 45) <= 40 ? 4 : 5;
 
+  const recentLoggedIds = new Set(
+    (Array.isArray(workouts) ? workouts.slice(0, 2) : [])
+      .flatMap((w) => (Array.isArray(w?.exercises) ? w.exercises.map((e) => e.exerciseId) : []))
+      .filter(Boolean)
+  );
+
   const candidates = filterExercisesByContext({
     parts: focusBodyParts,
     location,
@@ -534,18 +613,38 @@ export function generateSmartDailyWorkout(
           experience: profile?.experienceLevel || 'Intermediate',
         });
 
-  const selected = (fallbackPool.length > 0 ? fallbackPool : EXERCISES).slice(0, countTarget);
+  const basePool = fallbackPool.length > 0 ? fallbackPool : EXERCISES;
+  // Deprioritize exercises from the last 2 sessions while keeping movement balance across focusBodyParts
+  const freshFirst = basePool.filter((ex) => !recentLoggedIds.has(ex.id));
+  const orderedPool = freshFirst.concat(basePool.filter((ex) => recentLoggedIds.has(ex.id)));
 
-  const exercises: WorkoutSessionExercise[] = selected.map((ex) => ({
-    exerciseId: ex.id,
-    name: ex.name,
-    sets: ex.defaultSets,
-    reps: ex.defaultReps,
-    restSeconds: ex.restSeconds,
-    completedSets: 0,
-    weightKg: ex.equipment.some((eq) => eq === 'Bodyweight' || eq === 'No equipment') ? 0 : 12,
-    targetMuscle: ex.targetMuscle,
-  }));
+  const selected: Exercise[] = [];
+  for (const part of focusBodyParts) {
+    if (selected.length >= countTarget) break;
+    const match = orderedPool.find((ex) => ex.bodyPart === part && !selected.some((s) => s.id === ex.id));
+    if (match) selected.push(match);
+  }
+  for (const ex of orderedPool) {
+    if (selected.length >= countTarget) break;
+    if (!selected.some((s) => s.id === ex.id)) selected.push(ex);
+  }
+
+  const exercises: WorkoutSessionExercise[] = selected.map((ex) => {
+    const isHold = isHoldLikeExercise(ex);
+    return {
+      exerciseId: ex.id,
+      name: ex.name,
+      sets: ex.defaultSets,
+      reps: ex.defaultReps,
+      restSeconds: ex.restSeconds,
+      completedSets: 0,
+      weightKg: isZeroEquipmentExercise(ex) ? 0 : 12,
+      targetMuscle: ex.targetMuscle,
+      movementType: isHold ? 'hold' : 'reps',
+      durationSeconds: isHold ? ex.defaultReps : undefined,
+      isHoldExercise: isHold,
+    };
+  });
 
   const duration = Math.min(profile?.sessionDurationMin || 45, estimateWorkoutDurationMinutes(exercises));
   const weightKg = profile?.weightKg || 72;
@@ -800,9 +899,19 @@ export function generateQuickDurationWorkout(params: {
   goal: FitnessGoal;
   experience: DifficultyLevel;
   targetFocus?: MuscleRegion | 'Full Body';
+  recentExerciseIds?: string[];
 }): { title: string; exercises: WorkoutSessionExercise[]; estimatedCalories: number; estimatedMinutes: number } {
-  const { minutes, location, equipment, goal, experience, targetFocus = 'Full Body' } = params;
+  const {
+    minutes,
+    location,
+    equipment,
+    goal,
+    experience,
+    targetFocus = 'Full Body',
+    recentExerciseIds = [],
+  } = params;
   const targetCount = minutes <= 10 ? 2 : minutes <= 20 ? 3 : minutes <= 30 ? 4 : minutes <= 40 ? 5 : 6;
+  const recentSet = new Set(recentExerciseIds);
 
   const pool = filterExercisesByContext({
     region: targetFocus === 'Full Body' ? 'All' : targetFocus,
@@ -812,18 +921,41 @@ export function generateQuickDurationWorkout(params: {
   });
 
   const broadPool = filterExercisesByContext({ location, equipment, experience });
-  const source =
+  const combined =
     pool.length >= targetCount
       ? pool
       : pool.concat(broadPool.filter((b) => !pool.some((p) => p.id === b.id)));
 
+  // Deprioritize exercises completed in the last 1-2 sessions to avoid stale repetition
+  const source = combined
+    .filter((ex) => !recentSet.has(ex.id))
+    .concat(combined.filter((ex) => recentSet.has(ex.id)));
+
   const picked: Exercise[] = [];
-  const seenParts = new Set<string>();
-  for (const ex of source) {
-    if (picked.length >= targetCount) break;
-    if (targetFocus !== 'Full Body' || !seenParts.has(ex.bodyPart)) {
-      picked.push(ex);
-      seenParts.add(ex.bodyPart);
+  if (targetFocus === 'Full Body') {
+    // Balance compound movement patterns across Full Body slots:
+    // 1. Squat / Quads / Full Body, 2. Upper Push, 3. Upper Pull, 4. Posterior / Glutes / Hamstrings, 5. Core / Arms
+    const fullBodySlots: Array<(ex: Exercise) => boolean> = [
+      (ex) => ex.bodyPart === 'Legs' && ex.targetMuscle === 'quadriceps',
+      (ex) => ex.bodyPart === 'Chest' || ex.bodyPart === 'Shoulders',
+      (ex) => ex.bodyPart === 'Back',
+      (ex) => ex.bodyPart === 'Glutes' || ex.targetMuscle === 'hamstrings',
+      (ex) => ex.bodyPart === 'Abs' || ex.bodyPart === 'Arms',
+      (ex) => ex.bodyPart === 'Full Body' || ex.bodyPart === 'Shoulders',
+    ];
+    for (const slotPredicate of fullBodySlots) {
+      if (picked.length >= targetCount) break;
+      const match = source.find((ex) => slotPredicate(ex) && !picked.some((p) => p.id === ex.id));
+      if (match) picked.push(match);
+    }
+  } else {
+    const seenMuscles = new Set<string>();
+    for (const ex of source) {
+      if (picked.length >= targetCount) break;
+      if (!seenMuscles.has(ex.targetMuscle)) {
+        picked.push(ex);
+        seenMuscles.add(ex.targetMuscle);
+      }
     }
   }
   for (const ex of source) {

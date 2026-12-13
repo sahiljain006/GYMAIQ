@@ -10,7 +10,7 @@ import { applyExercisePose, MovementPhase } from './exerciseKinematics';
 import { getExerciseCameraSpec } from './InlineExerciseDemo3D';
 import { Activity, ArrowLeft, ChevronDown, ChevronUp, Maximize2, Minimize2, Pause, Play, RotateCcw } from 'lucide-react';
 
-type CameraPreset = 'default' | 'front' | 'side' | 'back';
+type CameraPreset = 'front' | 'side' | 'back' | 'default';
 
 interface ExerciseStage3DProps {
   exercise: Exercise;
@@ -403,7 +403,7 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
             <div className="text-[11px] font-bold uppercase tracking-wider text-[#E11D48]">
               {phase}
             </div>
-            <div className="font-display text-xl font-bold uppercase tracking-tight truncate text-[#0B0F17] dark:text-[#F4F7FA]">
+            <div className="font-display text-xl font-bold uppercase tracking-tight line-clamp-2 text-[#0B0F17] dark:text-[#F4F7FA]">
               {exercise.name}
             </div>
           </div>
@@ -475,7 +475,7 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
 
         {/* Camera Angle Presets + Fullscreen + Muscles */}
         <div className="flex flex-wrap items-center gap-1.5">
-          {(['default', 'front', 'side', 'back'] as CameraPreset[]).map((preset) => (
+          {(['front', 'side', 'back', 'default'] as CameraPreset[]).map((preset) => (
             <button
               key={preset}
               type="button"
@@ -486,7 +486,7 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
                   : 'bg-[#FFFFFF] dark:bg-[#151C28] border-black/10 dark:border-white/10 text-[#475569] dark:text-[#94A3B8] hover:text-[#0B0F17] dark:hover:text-[#F4F7FA]'
               }`}
             >
-              {preset === 'default' ? '3/4' : preset}
+              {preset === 'default' ? '45°' : preset === 'back' ? 'Rear' : preset === 'side' ? 'Side' : 'Front'}
             </button>
           ))}
 

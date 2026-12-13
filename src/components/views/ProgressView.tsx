@@ -20,6 +20,7 @@ import {
   computeRecentlyTrainedMuscles,
   computeStreakDays,
   computeTotalVolumeKg,
+  computeWeeklyMomentum,
   computeWorkoutLogVolumeKg,
   getDateStrOffset,
   getTodayDateStr,
@@ -102,6 +103,7 @@ export const ProgressView: React.FC = () => {
     theme,
     activeSection,
     workoutHistory,
+    activeWorkoutPlan,
     measurements,
     logMeasurement,
     startQuickWorkout,
@@ -167,20 +169,15 @@ export const ProgressView: React.FC = () => {
     [safeWorkouts, profile.personalRecords]
   );
 
-  const weeklyTarget = Math.max(1, profile.weeklyTarget || profile.daysPerWeek || 4);
-  const recent7Workouts = useMemo(() => {
-    const startStr = getDateStrOffset(6);
-    const todayStr = getTodayDateStr();
-    return safeWorkouts.filter((w) => w.dateStr >= startStr && w.dateStr <= todayStr);
-  }, [safeWorkouts]);
-
-  const recent7Sessions = recent7Workouts.length;
-  const recent7Minutes = useMemo(
-    () => recent7Workouts.reduce((sum, w) => sum + Math.max(0, w.durationMinutes || 0), 0),
-    [recent7Workouts]
+  const weeklyMomentum = useMemo(
+    () => computeWeeklyMomentum(safeWorkouts, activeWorkoutPlan),
+    [safeWorkouts, activeWorkoutPlan]
   );
+  const weeklyTarget = weeklyMomentum.targetCount;
+  const weeklySessionsCount = weeklyMomentum.completedCount;
+  const weeklyMinutesCount = weeklyMomentum.totalMinutes;
   const latestWorkout = safeWorkouts[0] || null;
-  const weeklyPct = Math.min(100, Math.round((recent7Sessions / weeklyTarget) * 100));
+  const weeklyPct = Math.min(100, Math.round((weeklySessionsCount / Math.max(1, weeklyTarget)) * 100));
 
   const consistencyCalendar30 = useMemo(() => {
     const minutesByDate = new Map<string, number>();
@@ -311,11 +308,11 @@ export const ProgressView: React.FC = () => {
       },
       {
         title: 'Weekly Target Hit',
-        unlocked: recent7Sessions >= weeklyTarget,
-        detail: `${Math.min(recent7Sessions, weeklyTarget)}/${weeklyTarget} this week`,
+        unlocked: weeklySessionsCount >= weeklyTarget,
+        detail: `${Math.min(weeklySessionsCount, weeklyTarget)}/${weeklyTarget} this week`,
       },
     ];
-  }, [safeWorkouts.length, longestStreakDays, recent7Sessions, weeklyTarget]);
+  }, [safeWorkouts.length, longestStreakDays, weeklySessionsCount, weeklyTarget]);
 
   const handleShareWeek = async () => {
     const canvas = document.createElement('canvas');
@@ -349,11 +346,15 @@ export const ProgressView: React.FC = () => {
     const cards = [
       {
         label: 'WEEKLY SESSIONS',
-        val: `${recent7Sessions} / ${weeklyTarget}`,
+        val: `${weeklySessionsCount} / ${weeklyTarget}`,
         accent: weeklyPct >= 100 ? '#C6F432' : '#F4F7FA',
       },
-      { label: 'MINUTES THIS WEEK', val: `${recent7Minutes} min`, accent: '#22D3EE' },
-      { label: 'STREAK', val: `${streakDays} Days`, accent: '#E11D48' },
+      { label: 'MINUTES THIS WEEK', val: `${weeklyMinutesCount} min`, accent: '#22D3EE' },
+      {
+        label: 'STREAK',
+        val: `${streakDays} ${streakDays === 1 ? 'Day' : 'Days'}`,
+        accent: '#E11D48',
+      },
     ];
 
     cards.forEach((c, idx) => {
@@ -384,7 +385,7 @@ export const ProgressView: React.FC = () => {
         try {
           await nav.share({
             title: 'My Week at GYMAIQ',
-            text: `Completed ${recent7Sessions}/${weeklyTarget} workouts this week on GYMAIQ.`,
+            text: `Completed ${weeklySessionsCount}/${weeklyTarget} workouts this week on GYMAIQ.`,
             files: [file],
           });
           setShareNote('Weekly card shared.');
@@ -444,12 +445,12 @@ export const ProgressView: React.FC = () => {
     ctx.fillText(`${safeAthleteName} · ${profile.primaryGoal}`, 90, 440);
 
     const stats = [
-      { label: 'WEEKLY SESSIONS', val: `${recent7Sessions} / ${weeklyTarget}`, color: '#C6F432' },
+      { label: 'WEEKLY SESSIONS', val: `${weeklySessionsCount} / ${weeklyTarget}`, color: '#C6F432' },
       { label: 'STREAK / BEST', val: `${streakDays}d / ${longestStreakDays}d`, color: '#FF9F43' },
-      { label: 'MINUTES THIS WEEK', val: `${recent7Minutes} min`, color: '#22D3EE' },
+      { label: 'MINUTES THIS WEEK', val: `${weeklyMinutesCount} min`, color: '#22D3EE' },
       {
         label: 'RECORDED VOLUME',
-        val: totalVolumeKg > 0 ? `${totalVolumeKg.toLocaleString()} kg` : `${safeWorkouts.length} Sessions`,
+        val: `${totalVolumeKg.toLocaleString()} kg`,
         color: '#F4F7FA',
       },
     ];
@@ -601,13 +602,13 @@ export const ProgressView: React.FC = () => {
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-4">
           <div className="p-3 rounded-2xl bg-[#151C28] dark:bg-[#0B0F17] border border-white/10 text-center">
-            <div className="text-[10px] font-bold uppercase text-[#94A3B8]">Sessions (7d)</div>
+            <div className="text-[10px] font-bold uppercase text-[#94A3B8]">Sessions (This Wk)</div>
             <div
               className={`font-mono-tabular text-xl sm:text-2xl font-extrabold mt-0.5 ${
                 weeklyPct >= 100 ? 'text-[#C6F432]' : 'text-[#F4F7FA]'
               }`}
             >
-              {recent7Sessions}/{weeklyTarget}
+              {weeklySessionsCount}/{weeklyTarget}
             </div>
           </div>
           <div className="p-3 rounded-2xl bg-[#151C28] dark:bg-[#0B0F17] border border-white/10 text-center">
@@ -625,7 +626,7 @@ export const ProgressView: React.FC = () => {
           <div className="p-3 rounded-2xl bg-[#151C28] dark:bg-[#0B0F17] border border-white/10 text-center">
             <div className="text-[10px] font-bold uppercase text-[#94A3B8]">Recorded Volume</div>
             <div className="font-mono-tabular text-xl sm:text-2xl font-extrabold text-[#F4F7FA] mt-0.5">
-              {totalVolumeKg > 0 ? `${totalVolumeKg.toLocaleString()} kg` : `${recent7Minutes}m (7d)`}
+              {totalVolumeKg.toLocaleString()} kg
             </div>
           </div>
         </div>
@@ -835,7 +836,7 @@ export const ProgressView: React.FC = () => {
                         <div className="flex items-center justify-between text-xs font-bold">
                           <span className="text-[#0B0F17] dark:text-[#F4F7FA]">{item.region}</span>
                           <span className="font-mono-tabular text-[#64748B] dark:text-[#94A3B8]">
-                            {item.sets} sets ({item.pct}%)
+                            {item.sets} {item.sets === 1 ? 'set' : 'sets'} ({item.pct}%)
                           </span>
                         </div>
                         <div className="w-full h-2 rounded-full bg-[#F4F7FA] dark:bg-[#0B0F17] overflow-hidden">

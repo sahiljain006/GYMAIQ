@@ -1,9 +1,14 @@
 import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { lookupExerciseById, useGym } from '../../context/GymContext';
-import { EXERCISES } from '../../data/exercises';
 import { AnatomyViewer3D } from '../three/AnatomyViewer3D';
-import { ExercisePanelCard } from '../ExercisePanelCard';
-import { Exercise, MuscleId, MuscleRegion, WorkoutLog } from '../../types/gym';
+import {
+  Exercise,
+  FitnessGoal,
+  MuscleId,
+  MuscleRegion,
+  TrainingLocation,
+  WorkoutLog,
+} from '../../types/gym';
 import {
   calculateNutritionTargets,
   computeCoachArenaInsight,
@@ -14,17 +19,16 @@ import {
   computeWeeklyMomentum,
   computeWorkoutLogVolumeKg,
   detectMissedWorkoutDay,
+  FuelDietFilter,
   generateQuickDurationWorkout,
   generateSmartDailyWorkout,
   getDailyFuelSuggestion,
+  getFuelMealOptions,
   getLocalTimeGreeting,
   getTodayDateStr,
-  matchesEquipmentRequirements,
-  matchesMuscleRegion,
 } from '../../utils/fitnessMath';
 import { COMPLETION_GREETING } from '../../utils/voiceFeedback';
 import {
-  Activity,
   Award,
   Camera,
   Check,
@@ -34,11 +38,17 @@ import {
   Clock,
   Droplets,
   Flame,
+  Heart,
   Play,
   Plus,
+  RefreshCw,
   RotateCw,
+  SlidersHorizontal,
   Sparkles,
   Target,
+  ThumbsDown,
+  ThumbsUp,
+  Trash2,
   Trophy,
   Utensils,
   X,
@@ -92,13 +102,18 @@ export const TodayView: React.FC = () => {
     jumpToMuscleExercises,
     rescheduleMissedSession,
     logNutritionEntry,
-    updateSoreness,
+    discardActiveWorkout,
     registerBackDismissHandler,
     showToast,
+    extraPrefs,
+    updateExtraPrefs,
+    toggleFoodPreference,
+    updateOnboardingProfile,
+    regenerateWorkoutPlan,
   } = useGym();
 
   const [hasDragged3D, setHasDragged3D] = useState(false);
-  const [musclePickerOpen, setMusclePickerOpen] = useState(false);
+  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
   const [quickMinutes, setQuickMinutes] = useState<10 | 20 | 30 | 40>(20);
   const [quickFocus, setQuickFocus] = useState<MuscleRegion | 'Full Body'>('Full Body');
   const [selectedDayReview, setSelectedDayReview] = useState<{
@@ -107,7 +122,24 @@ export const TodayView: React.FC = () => {
     logs: WorkoutLog[];
   } | null>(null);
   const [showAllPrDetails, setShowAllPrDetails] = useState(false);
-  const musclePanelRef = useRef<HTMLDivElement | null>(null);
+  const [mealSwapIndex, setMealSwapIndex] = useState(0);
+  const [fuelDietFilter, setFuelDietFilter] = useState<FuelDietFilter>('Auto');
+  const [portionMultiplier, setPortionMultiplier] = useState<0.5 | 1 | 1.5 | 2>(1);
+  const [quickSetupOpen, setQuickSetupOpen] = useState(false);
+  const [setupStep, setSetupStep] = useState<1 | 2>(1);
+  const [setupGoal, setSetupGoal] = useState<FitnessGoal>(profile.primaryGoal || 'Build muscle');
+  const [setupLocation, setSetupLocation] = useState<TrainingLocation>(profile.trainingLocation || 'Both');
+  const [setupWeight, setSetupWeight] = useState(String(profile.weightKg || 72));
+  const [setupHeight, setSetupHeight] = useState(String(profile.heightCm || 175));
+  const [setupAge, setSetupAge] = useState(String(profile.age || 26));
+  const [savingSetup, setSavingSetup] = useState(false);
+  const navTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (navTimerRef.current) window.clearTimeout(navTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!selectedDayReview) return;
@@ -116,6 +148,14 @@ export const TodayView: React.FC = () => {
       return true;
     });
   }, [selectedDayReview, registerBackDismissHandler]);
+
+  useEffect(() => {
+    if (!quickSetupOpen) return;
+    return registerBackDismissHandler('arena-quick-setup', () => {
+      setQuickSetupOpen(false);
+      return true;
+    });
+  }, [quickSetupOpen, registerBackDismissHandler]);
 
   const safeWorkouts = Array.isArray(workoutHistory) ? workoutHistory : [];
   const safeNutritionLogs = Array.isArray(nutritionLogs) ? nutritionLogs : [];
@@ -126,28 +166,20 @@ export const TodayView: React.FC = () => {
     [profile.displayName]
   );
 
-  const selectedRegion: MuscleRegion | null = useMemo(
-    () => (arenaSelectedMuscle ? muscleIdToRegion(arenaSelectedMuscle) : null),
-    [arenaSelectedMuscle]
-  );
-
-  const muscleExercises = useMemo(() => {
-    if (!selectedRegion) return [];
-    const regionPool = EXERCISES.filter(
-      (ex) => ex.animationKey !== 'idle' && matchesMuscleRegion(ex, selectedRegion)
-    );
-    const gearList = Array.isArray(scannedEquipment) ? scannedEquipment : [];
-    const gearFiltered = regionPool.filter((ex) =>
-      matchesEquipmentRequirements(ex, gearList, trainLocation)
-    );
-    return gearFiltered.length > 0 ? gearFiltered : regionPool;
-  }, [selectedRegion, trainLocation, scannedEquipment]);
-
   const todaysCompletedWorkouts = useMemo(
     () => safeWorkouts.filter((w) => w.dateStr === todayStr),
     [safeWorkouts, todayStr]
   );
   const trainedToday = todaysCompletedWorkouts.length > 0;
+
+  const recentQuickIds = useMemo(
+    () =>
+      safeWorkouts
+        .slice(0, 2)
+        .flatMap((w) => (Array.isArray(w?.exercises) ? w.exercises.map((e) => e.exerciseId) : []))
+        .filter(Boolean),
+    [safeWorkouts]
+  );
 
   const smartDailyWorkout = useMemo(
     () => generateSmartDailyWorkout(profile, safeWorkouts),
@@ -163,8 +195,9 @@ export const TodayView: React.FC = () => {
         goal: profile.primaryGoal,
         experience: profile.experienceLevel,
         targetFocus: quickFocus,
+        recentExerciseIds: recentQuickIds,
       }),
-    [quickMinutes, quickFocus, trainLocation, scannedEquipment, profile.primaryGoal, profile.experienceLevel]
+    [quickMinutes, quickFocus, trainLocation, scannedEquipment, profile.primaryGoal, profile.experienceLevel, recentQuickIds]
   );
 
   const weeklyMomentum = useMemo(
@@ -179,21 +212,14 @@ export const TodayView: React.FC = () => {
     [safeWorkouts, profile.sorenessMap]
   );
 
-  const keyRecoveryHighlights = useMemo(() => {
-    if (safeWorkouts.length === 0) return [];
-    const priorityOrder: Record<string, number> = {
-      'Consider Rest': 0,
-      Recovering: 1,
-      Ready: 2,
-      'Insufficient Data': 3,
-    };
-    return [...recoveryEntries]
-      .filter((entry) => entry.status !== 'Insufficient Data')
-      .sort((a, b) => (priorityOrder[a.status] ?? 9) - (priorityOrder[b.status] ?? 9))
-      .slice(0, 6);
-  }, [recoveryEntries, safeWorkouts.length]);
-
-  const fuelSuggestion = useMemo(() => getDailyFuelSuggestion(profile), [profile]);
+  const fuelOptions = useMemo(
+    () => getFuelMealOptions(profile, extraPrefs, fuelDietFilter),
+    [profile, extraPrefs, fuelDietFilter]
+  );
+  const fuelSuggestion = useMemo(
+    () => getDailyFuelSuggestion(profile, extraPrefs, mealSwapIndex, fuelDietFilter),
+    [profile, extraPrefs, mealSwapIndex, fuelDietFilter]
+  );
   const estimatedTargets = useMemo(
     () => fuelSuggestion.targets || calculateNutritionTargets(profile),
     [fuelSuggestion.targets, profile]
@@ -234,9 +260,21 @@ export const TodayView: React.FC = () => {
       const repLabel = top.isHold
         ? `${top.reps}s hold`
         : `${top.reps} ${top.reps === 1 ? 'rep' : 'reps'}`;
+      if (top.isHold) {
+        return {
+          title: `Longest ${top.name}`,
+          detail: `${repLabel} best`,
+        };
+      }
+      if (top.weightKg > 0) {
+        return {
+          title: `Heaviest ${top.name}`,
+          detail: `${top.weightKg} kg × ${repLabel}`,
+        };
+      }
       return {
-        title: `Top Lift: ${top.name}`,
-        detail: top.weightKg > 0 ? `${top.weightKg} kg × ${repLabel}` : `${repLabel} best`,
+        title: `Best ${top.name} Set`,
+        detail: `${repLabel} best`,
       };
     }
     if (safeWorkouts.length >= 1) return { title: 'First Session Logged', detail: 'Momentum unlocked' };
@@ -269,9 +307,11 @@ export const TodayView: React.FC = () => {
 
   const handleSelect3DMesh = (muscleId: MuscleId) => {
     setArenaSelectedMuscle(muscleId);
-    window.setTimeout(() => {
-      musclePanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }, 80);
+    const targetRegion = muscleIdToRegion(muscleId);
+    if (navTimerRef.current) window.clearTimeout(navTimerRef.current);
+    navTimerRef.current = window.setTimeout(() => {
+      jumpToMuscleExercises(targetRegion, muscleId);
+    }, 180);
   };
 
   const handleMoveMissedSession = async () => {
@@ -299,24 +339,59 @@ export const TodayView: React.FC = () => {
     showToast(`Logged +${ml}ml hydration`);
   };
 
+  const scaledCalories = Math.round(fuelSuggestion.calories * portionMultiplier);
+  const scaledProteinG = Math.round(fuelSuggestion.proteinG * portionMultiplier * 10) / 10;
+  const scaledCarbsG = Math.round(fuelSuggestion.carbsG * portionMultiplier * 10) / 10;
+  const scaledFatsG = Math.round(fuelSuggestion.fatsG * portionMultiplier * 10) / 10;
+  const scaledServingLabel =
+    portionMultiplier === 1
+      ? fuelSuggestion.servingLabel
+      : `${portionMultiplier}× (${fuelSuggestion.servingLabel})`;
+
+  const isLikedMeal = extraPrefs.likedFoodIds.includes(fuelSuggestion.foodId);
+  const isDislikedMeal = extraPrefs.dislikedFoodIds.includes(fuelSuggestion.foodId);
+  const isFavoriteMeal = extraPrefs.favoriteFoodIds.includes(fuelSuggestion.foodId);
+
   const handleQuickLogSuggestedMeal = async () => {
     await logNutritionEntry({
       dateStr: todayStr,
       mealType: 'Lunch',
       foodName: fuelSuggestion.mealName,
-      servingLabel: fuelSuggestion.servingLabel,
-      calories: fuelSuggestion.calories,
-      proteinG: fuelSuggestion.proteinG,
-      carbsG: fuelSuggestion.carbsG,
-      fatsG: fuelSuggestion.fatsG,
+      servingLabel: scaledServingLabel,
+      calories: scaledCalories,
+      proteinG: scaledProteinG,
+      carbsG: scaledCarbsG,
+      fatsG: scaledFatsG,
       waterMl: 0,
     });
-    showToast(`Logged ${fuelSuggestion.mealName} (${fuelSuggestion.proteinG}g protein)`);
+    showToast(`Logged ${fuelSuggestion.mealName} (${scaledProteinG}g protein)`);
   };
 
-  const waterTargetMl = 2500;
+  const handleCompleteQuickSetup = async (saveBodyStats: boolean) => {
+    setSavingSetup(true);
+    try {
+      const nextUpdates: Partial<typeof profile> = {
+        primaryGoal: setupGoal,
+        trainingLocation: setupLocation,
+      };
+      if (saveBodyStats) {
+        nextUpdates.weightKg = Math.max(30, Math.min(250, Number(setupWeight) || profile.weightKg || 72));
+        nextUpdates.heightCm = Math.max(110, Math.min(240, Number(setupHeight) || profile.heightCm || 175));
+        nextUpdates.age = Math.max(13, Math.min(95, Number(setupAge) || profile.age || 26));
+      }
+      await updateOnboardingProfile(nextUpdates);
+      await regenerateWorkoutPlan({ ...profile, ...nextUpdates });
+      updateExtraPrefs({ onboardingDismissed: true });
+      setQuickSetupOpen(false);
+      showToast('Training & fuel targets personalized.');
+    } finally {
+      setSavingSetup(false);
+    }
+  };
 
-  const waterPct = Math.min(100, Math.round((todayFuelTotals.waterMl / waterTargetMl) * 100));
+  const waterTargetMl = extraPrefs.waterTargetMl || estimatedTargets.waterMl;
+
+  const waterPct = Math.min(100, Math.round((todayFuelTotals.waterMl / Math.max(1, waterTargetMl)) * 100));
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -341,36 +416,22 @@ export const TodayView: React.FC = () => {
             </div>
 
             <p className="text-sm sm:text-[15px] text-[#475569] dark:text-[#94A3B8] max-w-lg leading-relaxed">
-              Personalised workouts, immersive 3D guidance and intelligent progress tracking — tailored to your fitness goals.
+              Personalised workouts, interactive 3D guidance and intelligent coaching — from your first rep to your next personal best.
             </p>
 
             {/* Single Primary CTA ONLY */}
             <div className="pt-0.5">
-              {activeWorkout ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTrainSubMode('live');
-                    setActiveSection('train');
-                  }}
-                  className="min-h-[48px] px-6 py-3 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs sm:text-sm font-extrabold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer shadow-lg transition-colors"
-                >
-                  <Play className="w-4 h-4 fill-current" />
-                  <span>RESUME WORKOUT</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTrainSubMode('exercises');
-                    setActiveSection('train');
-                  }}
-                  className="min-h-[48px] px-6 py-3 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs sm:text-sm font-extrabold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer shadow-lg transition-colors"
-                >
-                  <Play className="w-4 h-4 fill-current" />
-                  <span>START TRAINING</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setTrainSubMode('exercises');
+                  setActiveSection('train');
+                }}
+                className="min-h-[48px] px-6 py-3 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs sm:text-sm font-extrabold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer shadow-lg transition-colors"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>START WORKOUT</span>
+              </button>
             </div>
           </div>
 
@@ -391,7 +452,7 @@ export const TodayView: React.FC = () => {
 
             <div className="mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-[#475569] dark:text-[#94A3B8]">
               <span className="font-bold text-[#0B0F17] bg-[#C6F432] px-2.5 py-1 rounded-md">
-                Tap a muscle to train.
+                Tap a muscle to explore exercises.
               </span>
               {!hasDragged3D && (
                 <span className="inline-flex items-center gap-1 text-[11px] opacity-85">
@@ -399,112 +460,149 @@ export const TodayView: React.FC = () => {
                   <span>Drag to rotate 360°</span>
                 </span>
               )}
-              <button
-                type="button"
-                onClick={() => setMusclePickerOpen((v) => !v)}
-                aria-expanded={musclePickerOpen}
-                className="min-h-[44px] px-2.5 text-xs font-bold underline decoration-dotted underline-offset-4 text-[#0B0F17] dark:text-[#F4F7FA] hover:text-[#E11D48] inline-flex items-center cursor-pointer"
-              >
-                {musclePickerOpen ? 'Hide muscle list' : 'Muscle list'}
-              </button>
             </div>
-          </div>
-        </div>
 
-        {/* Accessible Muscle Disclosure (Shown Only When Expanded) */}
-        {musclePickerOpen && (
-          <div className="mt-4 pt-4 border-t border-black/[0.08] dark:border-white/[0.08] flex flex-wrap gap-1.5">
-            {ARENA_MUSCLE_REGIONS.map((item) => {
-              const active = selectedRegion === item.region;
-              return (
+            {/* Discreet keyboard & screen-reader accessible muscle selector */}
+            <div className="sr-only focus-within:not-sr-only focus-within:mt-3 focus-within:flex focus-within:flex-wrap focus-within:justify-center focus-within:gap-1.5">
+              {ARENA_MUSCLE_REGIONS.map((item) => (
                 <button
                   key={item.region}
                   type="button"
-                  onClick={() => {
-                    handleSelect3DMesh(item.muscleId);
-                    setMusclePickerOpen(false);
-                  }}
-                  className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
-                    active
-                      ? 'bg-[#C6F432] text-[#0B0F17]'
-                      : 'bg-white/80 dark:bg-[#151C28] text-[#0B0F17] dark:text-[#F4F7FA] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#E11D48]/60'
-                  }`}
+                  onClick={() => jumpToMuscleExercises(item.region, item.muscleId)}
+                  className="px-2.5 py-1.5 rounded-lg bg-[#151C28] text-white text-xs font-bold"
                 >
-                  {item.region}
+                  Explore {item.region} exercises
                 </button>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Selected Muscle Action & Exercise Preview */}
-        {selectedRegion && arenaSelectedMuscle && (
-          <div
-            ref={musclePanelRef}
-            className="mt-5 pt-4 border-t border-black/[0.08] dark:border-white/[0.08] space-y-3"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#0B0F17] bg-[#C6F432] px-2.5 py-0.5 rounded-md">
-                  <span>{selectedRegion} Selected</span>
-                  <span>·</span>
-                  <span>{trainLocation} Mode</span>
-                </div>
-                <h2 className="font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-tight mt-1">
-                  {selectedRegion} Exercises ({muscleExercises.length})
-                </h2>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                {muscleExercises.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      startQuickWorkout(
-                        muscleExercises.slice(0, 4),
-                        `${selectedRegion} Focus (${trainLocation})`,
-                        trainLocation,
-                        selectedRegion
-                      )
-                    }
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#C6F432] hover:bg-[#b5e422] text-[#0B0F17] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Play className="w-3.5 h-3.5 fill-current" />
-                    <span>Start {selectedRegion}</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => jumpToMuscleExercises(selectedRegion, arenaSelectedMuscle)}
-                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold flex items-center gap-1 cursor-pointer"
-                >
-                  <span>View All</span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setArenaSelectedMuscle(null)}
-                  aria-label="Clear selected muscle"
-                  className="min-h-[44px] min-w-[44px] rounded-xl bg-white/80 dark:bg-[#151C28] border border-black/10 dark:border-white/10 flex items-center justify-center cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-2.5 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
-              {muscleExercises.slice(0, 4).map((ex: Exercise) => (
-                <ExercisePanelCard
-                  key={`arena-${selectedRegion}-${ex.id}`}
-                  exercise={ex}
-                  variant="row"
-                  bodyweightOnly={trainLocation === 'Home'}
-                />
               ))}
             </div>
           </div>
-        )}
+        </div>
       </section>
+
+      {/* ==================== OPTIONAL 2-STEP QUICK SETUP BANNER ==================== */}
+      {!extraPrefs.onboardingDismissed && safeWorkouts.length === 0 && (
+        <section
+          aria-label="Quick Personalization"
+          className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-[#22D3EE]/35 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm"
+        >
+          <div className="flex items-start gap-3 min-w-0 flex-1">
+            <div className="w-10 h-10 rounded-xl bg-[#22D3EE]/12 border border-[#22D3EE]/30 flex items-center justify-center shrink-0">
+              <SlidersHorizontal className="w-4 h-4 text-[#0e7490] dark:text-[#22D3EE]" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#0e7490] dark:text-[#22D3EE]">
+                Optional · 2-Step Quick Setup
+              </div>
+              <p className="text-xs sm:text-sm font-bold text-[#0B0F17] dark:text-[#F4F7FA] mt-0.5 leading-snug">
+                Tailor your goal, location, and optional body stats for accurate calorie &amp; macro targets.
+              </p>
+            </div>
+          </div>
+
+          <div className="w-full sm:w-auto flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setSetupGoal(profile.primaryGoal || 'Build muscle');
+                setSetupLocation(profile.trainingLocation || 'Both');
+                setSetupWeight(String(profile.weightKg || 72));
+                setSetupHeight(String(profile.heightCm || 175));
+                setSetupAge(String(profile.age || 26));
+                setSetupStep(1);
+                setQuickSetupOpen(true);
+              }}
+              className="flex-1 sm:flex-initial min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold cursor-pointer"
+            >
+              Personalize (2 Steps)
+            </button>
+            <button
+              type="button"
+              onClick={() => updateExtraPrefs({ onboardingDismissed: true })}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold text-[#475569] dark:text-[#94A3B8] hover:text-[#0B0F17] dark:hover:text-[#F4F7FA] cursor-pointer"
+            >
+              Skip for now
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* ==================== CONTINUE YOUR WORKOUT (ONLY WHEN ACTIVE) ==================== */}
+      {activeWorkout && (
+        <section
+          aria-label="Continue Your Workout"
+          className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border-2 border-[#E11D48]/45 p-4 sm:p-5 space-y-3 shadow-md"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1 min-w-0 flex-1">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#0B0F17] bg-[#C6F432] inline-block px-2.5 py-0.5 rounded-md">
+                CONTINUE YOUR WORKOUT
+              </div>
+              <h2 className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA] truncate">
+                {activeWorkout.title}
+              </h2>
+              <p className="text-xs text-[#475569] dark:text-[#94A3B8] font-mono-tabular">
+                {activeCompletedSets} of {activeTotalSets} {activeTotalSets === 1 ? 'set' : 'sets'} completed · Exercise{' '}
+                {activeWorkout.currentIndex + 1} of {activeWorkout.exercises.length}
+              </p>
+            </div>
+
+            <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setTrainSubMode('live');
+                  setActiveSection('train');
+                }}
+                className="flex-1 sm:flex-initial min-h-[44px] px-5 py-2.5 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>Resume Workout</span>
+              </button>
+
+              {!discardConfirmOpen ? (
+                <button
+                  type="button"
+                  onClick={() => setDiscardConfirmOpen(true)}
+                  className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 hover:border-[#E11D48] text-xs font-bold text-[#475569] dark:text-[#94A3B8] hover:text-[#E11D48] flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Discard</span>
+                </button>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDiscardConfirmOpen(false);
+                      discardActiveWorkout();
+                      showToast('Active workout discarded.');
+                    }}
+                    className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-[#E11D48] text-white text-xs font-extrabold cursor-pointer"
+                  >
+                    Confirm Discard
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDiscardConfirmOpen(false)}
+                    className="min-h-[44px] px-3 py-2 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+            <div
+              className="h-full bg-[#C6F432] rounded-full transition-all"
+              style={{
+                width: `${Math.min(100, Math.round((activeCompletedSets / Math.max(1, activeTotalSets)) * 100))}%`,
+              }}
+            />
+          </div>
+        </section>
+      )}
 
       {/* ==================== (B) QUICK ACTIONS ==================== */}
       <section aria-label="Quick AI Actions" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -555,34 +653,9 @@ export const TodayView: React.FC = () => {
       </section>
 
       {/* ==================== (C) TODAY'S WORKOUT ==================== */}
+      {!activeWorkout && (
       <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3 shadow-sm">
-        {activeWorkout ? (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="space-y-1 min-w-0">
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#0B0F17] bg-[#C6F432] inline-block px-2 py-0.5 rounded-md">
-                Active Session In Progress
-              </div>
-              <h2 className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA] truncate">
-                {activeWorkout.title}
-              </h2>
-              <p className="text-xs text-[#475569] dark:text-[#94A3B8] font-mono-tabular">
-                {activeCompletedSets}/{activeTotalSets} sets done · Exercise {activeWorkout.currentIndex + 1} of{' '}
-                {activeWorkout.exercises.length}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setTrainSubMode('live');
-                setActiveSection('train');
-              }}
-              className="w-full sm:w-auto min-h-[48px] px-5 py-2.5 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Play className="w-4 h-4 fill-current" />
-              <span>Resume Workout</span>
-            </button>
-          </div>
-        ) : trainedToday ? (
+        {trainedToday ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1 min-w-0">
               <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#3f6212] dark:text-[#C6F432]">
@@ -680,6 +753,7 @@ export const TodayView: React.FC = () => {
           </div>
         )}
       </section>
+      )}
 
       {/* ==================== (D) QUICK TRAIN (10 | 20 | 30 | 40 MIN) ==================== */}
       <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 shadow-sm">
@@ -773,210 +847,103 @@ export const TodayView: React.FC = () => {
         </div>
       </section>
 
-      {/* ==================== (5) INTERACTIVE WEEKLY MOMENTUM + (6) MUSCLE RECOVERY ==================== */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* (5) Interactive Weekly Momentum */}
-        <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 shadow-sm">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#3f6212] dark:text-[#C6F432] flex items-center gap-1.5">
-                <Flame className="w-3.5 h-3.5" />
-                <span>Weekly Momentum</span>
-              </div>
-              <h2 className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
-                {weeklyMomentum.completedCount}/{weeklyMomentum.targetCount} {weeklyMomentum.targetCount === 1 ? 'Workout' : 'Workouts'} This Week
-              </h2>
+      {/* ==================== (5) INTERACTIVE WEEKLY MOMENTUM ==================== */}
+      <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 shadow-sm">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#3f6212] dark:text-[#C6F432] flex items-center gap-1.5">
+              <Flame className="w-3.5 h-3.5" />
+              <span>Weekly Momentum</span>
             </div>
-
-            <button
-              type="button"
-              onClick={() => setActiveSection('progress')}
-              className="min-h-[44px] px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold text-[#E11D48] flex items-center gap-1 cursor-pointer"
-            >
-              <span>Progress</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
+            <h2 className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
+              {weeklyMomentum.completedCount}/{weeklyMomentum.targetCount} {weeklyMomentum.targetCount === 1 ? 'Workout' : 'Workouts'} This Week
+            </h2>
           </div>
 
-          <div className="grid grid-cols-7 gap-1.5">
-            {weeklyMomentum.days.map((day) => {
-              const isCompleted = day.status === 'completed';
-              const isTodayPending = day.status === 'today-pending';
-              const dayLogs = safeWorkouts.filter((w) => w.dateStr === day.dateStr);
-              const clickable = dayLogs.length > 0;
-              const barPct = isCompleted ? Math.min(100, Math.max(30, Math.round((day.minutes / 45) * 100))) : isTodayPending ? 18 : 0;
-              return (
-                <button
-                  key={day.dateStr}
-                  type="button"
-                  disabled={!clickable}
-                  onClick={() =>
-                    clickable &&
-                    setSelectedDayReview({
-                      dayLabel: day.dayLabel,
-                      dateStr: day.dateStr,
-                      logs: dayLogs,
-                    })
-                  }
-                  title={clickable ? `Review ${day.dayLabel} workout` : undefined}
-                  className={`p-2 rounded-xl text-center border transition-colors ${
-                    clickable ? 'cursor-pointer hover:border-[#3f6212] dark:hover:border-[#C6F432]' : 'cursor-default'
-                  } ${
-                    isCompleted
-                      ? 'bg-[#C6F432]/20 border-[#65a30d]/45 dark:border-[#C6F432]/55 text-[#0B0F17] dark:text-[#F4F7FA]'
-                      : isTodayPending
-                        ? 'bg-[#E11D48]/12 border-[#E11D48]/45 text-[#0B0F17] dark:text-[#F4F7FA]'
-                        : 'bg-[#F4F7FA] dark:bg-[#0B0F17] border-black/[0.05] dark:border-white/[0.06] text-[#475569] dark:text-[#94A3B8]'
-                  }`}
-                >
-                  <div className="text-[10px] font-bold uppercase">{day.dayLabel}</div>
-                  <div className="mt-1 flex items-center justify-center h-5">
-                    {isCompleted ? (
-                      <Check className="w-4 h-4 text-[#3f6212] dark:text-[#C6F432]" />
-                    ) : isTodayPending ? (
-                      <span className="text-[10px] font-extrabold text-[#E11D48]">TODAY</span>
-                    ) : day.status === 'rest' ? (
-                      <span className="text-[10px] opacity-70">Rest</span>
-                    ) : (
-                      <span className="text-[10px] opacity-40">–</span>
-                    )}
-                  </div>
-                  <div className="mt-1 w-full h-1 rounded-full bg-black/[0.06] dark:bg-white/[0.08] overflow-hidden">
-                    {barPct > 0 && (
-                      <div
-                        className={`h-full rounded-full ${isCompleted ? 'bg-[#65a30d] dark:bg-[#C6F432]' : 'bg-[#E11D48]'}`}
-                        style={{ width: `${barPct}%` }}
-                      />
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+          <button
+            type="button"
+            onClick={() => setActiveSection('progress')}
+            className="min-h-[44px] px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold text-[#E11D48] flex items-center gap-1 cursor-pointer"
+          >
+            <span>Progress</span>
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
 
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="p-2.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between">
-              <span className="text-[#475569] dark:text-[#94A3B8]">Minutes</span>
-              <span className="font-mono-tabular font-extrabold">{weeklyMomentum.totalMinutes} min</span>
-            </div>
-            <div className="p-2.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between">
-              <span className="text-[#475569] dark:text-[#94A3B8]">Streak</span>
-              <span className="font-mono-tabular font-extrabold text-[#c2410c] dark:text-[#FF9F43]">
-                {streakDays} {streakDays === 1 ? 'day' : 'days'}
-              </span>
-            </div>
-          </div>
-          {weeklyMomentum.completedCount > 0 && (
-            <p className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
-              Tap any completed day above to review your logged exercises.
-            </p>
-          )}
-        </section>
-
-        {/* (6) Muscle Recovery */}
-        <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 shadow-sm">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#7c3aed] dark:text-[#A78BFA] flex items-center gap-1.5">
-                <Activity className="w-3.5 h-3.5" />
-                <span>Muscle Recovery</span>
-              </div>
-              <h2 className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
-                Readiness Estimate
-              </h2>
-              <p className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
-                Estimated from your workout history &amp; soreness
-              </p>
-            </div>
-          </div>
-
-          {keyRecoveryHighlights.length === 0 ? (
-            <div className="p-4 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] space-y-2.5">
-              <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
-                Insufficient data yet. Log your first session to estimate muscle readiness, recovery windows, and suggested focus.
-              </p>
+        <div className="grid grid-cols-7 gap-1.5">
+          {weeklyMomentum.days.map((day) => {
+            const isCompleted = day.status === 'completed';
+            const isTodayPending = day.status === 'today-pending';
+            const dayLogs = safeWorkouts.filter((w) => w.dateStr === day.dateStr);
+            const clickable = dayLogs.length > 0;
+            const barPct = isCompleted ? Math.min(100, Math.max(30, Math.round((day.minutes / 45) * 100))) : isTodayPending ? 18 : 0;
+            return (
               <button
+                key={day.dateStr}
                 type="button"
-                onClick={() => {
-                  setTrainSubMode('exercises');
-                  setActiveSection('train');
-                }}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] text-white text-xs font-extrabold cursor-pointer"
+                disabled={!clickable}
+                onClick={() =>
+                  clickable &&
+                  setSelectedDayReview({
+                    dayLabel: day.dayLabel,
+                    dateStr: day.dateStr,
+                    logs: dayLogs,
+                  })
+                }
+                title={clickable ? `Review ${day.dayLabel} workout` : undefined}
+                className={`p-2 rounded-xl text-center border transition-colors ${
+                  clickable ? 'cursor-pointer hover:border-[#3f6212] dark:hover:border-[#C6F432]' : 'cursor-default'
+                } ${
+                  isCompleted
+                    ? 'bg-[#C6F432]/20 border-[#65a30d]/45 dark:border-[#C6F432]/55 text-[#0B0F17] dark:text-[#F4F7FA]'
+                    : isTodayPending
+                      ? 'bg-[#E11D48]/12 border-[#E11D48]/45 text-[#0B0F17] dark:text-[#F4F7FA]'
+                      : 'bg-[#F4F7FA] dark:bg-[#0B0F17] border-black/[0.05] dark:border-white/[0.06] text-[#475569] dark:text-[#94A3B8]'
+                }`}
               >
-                Explore Exercises
+                <div className="text-[10px] font-bold uppercase">{day.dayLabel}</div>
+                <div className="mt-1 flex items-center justify-center h-5">
+                  {isCompleted ? (
+                    <Check className="w-4 h-4 text-[#3f6212] dark:text-[#C6F432]" />
+                  ) : isTodayPending ? (
+                    <span className="text-[10px] font-extrabold text-[#E11D48]">TODAY</span>
+                  ) : day.status === 'rest' ? (
+                    <span className="text-[10px] opacity-70">Rest</span>
+                  ) : (
+                    <span className="text-[10px] opacity-40">–</span>
+                  )}
+                </div>
+                <div className="mt-1 w-full h-1 rounded-full bg-black/[0.06] dark:bg-white/[0.08] overflow-hidden">
+                  {barPct > 0 && (
+                    <div
+                      className={`h-full rounded-full ${isCompleted ? 'bg-[#65a30d] dark:bg-[#C6F432]' : 'bg-[#E11D48]'}`}
+                      style={{ width: `${barPct}%` }}
+                    />
+                  )}
+                </div>
               </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {keyRecoveryHighlights.map((entry) => {
-                const statusColor =
-                  entry.status === 'Consider Rest'
-                    ? 'text-[#E11D48]'
-                    : entry.status === 'Recovering'
-                      ? 'text-[#c2410c] dark:text-[#FF9F43]'
-                      : 'text-[#3f6212] dark:text-[#C6F432]';
-                const ringStroke =
-                  entry.status === 'Consider Rest'
-                    ? '#E11D48'
-                    : entry.status === 'Recovering'
-                      ? '#FF9F43'
-                      : '#C6F432';
-                const currentSore = profile.sorenessMap?.[entry.muscleId] || 0;
-                const radius = 14;
-                const circ = 2 * Math.PI * radius;
-                const offset = circ - (Math.max(0, Math.min(100, entry.readinessPct ?? 100)) / 100) * circ;
-                return (
-                  <div
-                    key={entry.muscleId}
-                    className="p-2.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/5 dark:border-white/10 flex items-center justify-between gap-2"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => jumpToMuscleExercises(muscleIdToRegion(entry.muscleId), entry.muscleId)}
-                      className="min-w-0 text-left cursor-pointer flex items-center gap-2.5 flex-1"
-                    >
-                      <div className="relative w-9 h-9 shrink-0 flex items-center justify-center">
-                        <svg className="w-9 h-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
-                          <circle cx="18" cy="18" r={radius} fill="none" stroke="currentColor" strokeWidth="3" className="text-black/10 dark:text-white/10" />
-                          <circle
-                            cx="18"
-                            cy="18"
-                            r={radius}
-                            fill="none"
-                            stroke={ringStroke}
-                            strokeWidth="3"
-                            strokeLinecap="round"
-                            strokeDasharray={circ}
-                            strokeDashoffset={offset}
-                          />
-                        </svg>
-                        <span className="absolute font-mono-tabular text-[9px] font-extrabold text-[#0B0F17] dark:text-[#F4F7FA]">
-                          {entry.readinessPct}
-                        </span>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-xs font-extrabold truncate text-[#0B0F17] dark:text-[#F4F7FA] hover:text-[#E11D48]">
-                          {entry.name.split('(')[0].trim()}
-                        </div>
-                        <div className={`text-[11px] font-bold ${statusColor}`}>{entry.status}</div>
-                      </div>
-                    </button>
+            );
+          })}
+        </div>
 
-                    <button
-                      type="button"
-                      onClick={() => updateSoreness(entry.muscleId, (currentSore + 1) % 3)}
-                      title="Toggle soreness (Fresh / Mild / Sore)"
-                      className="min-h-[36px] px-2.5 py-1 rounded-lg bg-white dark:bg-[#151C28] border border-black/10 dark:border-white/10 text-[10px] font-bold cursor-pointer text-[#475569] dark:text-[#94A3B8] shrink-0"
-                    >
-                      {currentSore === 0 ? 'Fresh' : currentSore === 1 ? 'Mild' : 'Sore'}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      </div>
+        <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="p-2.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between">
+            <span className="text-[#475569] dark:text-[#94A3B8]">Minutes</span>
+            <span className="font-mono-tabular font-extrabold">{weeklyMomentum.totalMinutes} min</span>
+          </div>
+          <div className="p-2.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between">
+            <span className="text-[#475569] dark:text-[#94A3B8]">Streak</span>
+            <span className="font-mono-tabular font-extrabold text-[#c2410c] dark:text-[#FF9F43]">
+              {streakDays} {streakDays === 1 ? 'day' : 'days'}
+            </span>
+          </div>
+        </div>
+        {weeklyMomentum.completedCount > 0 && (
+          <p className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
+            Tap any completed day above to review your logged exercises.
+          </p>
+        )}
+      </section>
 
       {/* ==================== (7) TODAY'S FUEL & HYDRATION ==================== */}
       <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 shadow-sm">
@@ -1093,38 +1060,154 @@ export const TodayView: React.FC = () => {
           ))}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-          <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between gap-3">
-            <div className="space-y-1 min-w-0">
-              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#3f6212] dark:text-[#C6F432]">
-                Suggested choice ({profile.dietaryPreference || 'Balanced'})
-              </div>
-              <div className="font-bold text-sm text-[#0B0F17] dark:text-[#F4F7FA] truncate">
-                {fuelSuggestion.mealName}
-              </div>
-              <div className="text-[#475569] dark:text-[#94A3B8]">
-                {fuelSuggestion.servingLabel} ·{' '}
-                <strong className="text-[#E11D48] font-mono-tabular">{fuelSuggestion.proteinG}g P</strong> ·{' '}
-                <span className="font-mono-tabular">{fuelSuggestion.calories} kcal</span>
-              </div>
+        <div className="space-y-3 text-xs">
+          {/* Diet Override Pills */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'Auto', label: 'Auto' },
+                  { id: 'Vegetarian', label: 'Veg' },
+                  { id: 'Eggetarian', label: 'Egg' },
+                  { id: 'Non-Vegetarian', label: 'Non-Veg' },
+                  { id: 'Vegan', label: 'Vegan' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setFuelDietFilter(opt.id);
+                    setMealSwapIndex(0);
+                  }}
+                  className={`min-h-[36px] px-3 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
+                    fuelDietFilter === opt.id
+                      ? 'bg-[#0B0F17] dark:bg-[#F4F7FA] text-[#F4F7FA] dark:text-[#0B0F17]'
+                      : 'bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#475569] dark:text-[#94A3B8] hover:text-[#0B0F17] dark:hover:text-[#F4F7FA]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
-            <button
-              type="button"
-              onClick={handleQuickLogSuggestedMeal}
-              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold flex items-center gap-1 shrink-0 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Log</span>
-            </button>
+
+            <span className="text-[11px] font-mono-tabular text-[#475569] dark:text-[#94A3B8]">
+              Option {((mealSwapIndex % Math.max(1, fuelOptions.length)) + Math.max(1, fuelOptions.length)) % Math.max(1, fuelOptions.length) + 1} of {Math.max(1, fuelOptions.length)}
+            </span>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] space-y-1">
-            <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#c2410c] dark:text-[#FF9F43]">
-              Smart Nutrition Swap
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#3f6212] dark:text-[#C6F432]">
+                    Suggested choice ({fuelDietFilter === 'Auto' ? profile.dietaryPreference || 'Balanced' : fuelDietFilter})
+                  </div>
+                  <div className="font-bold text-sm text-[#0B0F17] dark:text-[#F4F7FA] leading-snug">
+                    {fuelSuggestion.mealName}
+                  </div>
+                  <div className="text-[#475569] dark:text-[#94A3B8]">
+                    {scaledServingLabel} ·{' '}
+                    <strong className="text-[#E11D48] font-mono-tabular">{scaledProteinG}g P</strong> ·{' '}
+                    <span className="font-mono-tabular">{scaledCalories} kcal</span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleQuickLogSuggestedMeal}
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold flex items-center gap-1 shrink-0 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Log</span>
+                </button>
+              </div>
+
+              {/* Portion Size + Meal Swap & Feedback Controls */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-black/[0.06] dark:border-white/[0.08]">
+                <div className="flex items-center gap-1">
+                  {([0.5, 1, 1.5, 2] as const).map((mult) => (
+                    <button
+                      key={mult}
+                      type="button"
+                      onClick={() => setPortionMultiplier(mult)}
+                      className={`min-h-[36px] px-2.5 rounded-lg font-mono-tabular text-[11px] font-extrabold cursor-pointer ${
+                        portionMultiplier === mult
+                          ? 'bg-[#C6F432] text-[#0B0F17]'
+                          : 'bg-[#FFFFFF] dark:bg-[#151C28] text-[#475569] dark:text-[#94A3B8]'
+                      }`}
+                    >
+                      {mult}×
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setMealSwapIndex((i) => i + 1)}
+                    className="min-h-[38px] px-3 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/10 hover:border-[#E11D48] text-xs font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 text-[#E11D48]" />
+                    <span>Swap Meal</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={isLikedMeal ? 'Remove like' : 'Like meal'}
+                    onClick={() => toggleFoodPreference(fuelSuggestion.foodId, 'like')}
+                    className={`min-h-[38px] min-w-[38px] rounded-xl border flex items-center justify-center cursor-pointer ${
+                      isLikedMeal
+                        ? 'bg-[#C6F432]/25 border-[#65a30d] text-[#3f6212] dark:text-[#C6F432]'
+                        : 'bg-[#FFFFFF] dark:bg-[#151C28] border-black/10 dark:border-white/10 text-[#475569] dark:text-[#94A3B8]'
+                    }`}
+                  >
+                    <ThumbsUp className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={isDislikedMeal ? 'Remove dislike' : 'Dislike meal'}
+                    onClick={() => {
+                      const wasDisliked = isDislikedMeal;
+                      toggleFoodPreference(fuelSuggestion.foodId, 'dislike');
+                      if (!wasDisliked) setMealSwapIndex((i) => i + 1);
+                    }}
+                    className={`min-h-[38px] min-w-[38px] rounded-xl border flex items-center justify-center cursor-pointer ${
+                      isDislikedMeal
+                        ? 'bg-[#E11D48]/15 border-[#E11D48] text-[#E11D48]'
+                        : 'bg-[#FFFFFF] dark:bg-[#151C28] border-black/10 dark:border-white/10 text-[#475569] dark:text-[#94A3B8]'
+                    }`}
+                  >
+                    <ThumbsDown className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={isFavoriteMeal ? 'Remove favorite' : 'Favorite meal'}
+                    onClick={() => toggleFoodPreference(fuelSuggestion.foodId, 'favorite')}
+                    className={`min-h-[38px] min-w-[38px] rounded-xl border flex items-center justify-center cursor-pointer ${
+                      isFavoriteMeal
+                        ? 'bg-[#E11D48]/15 border-[#E11D48] text-[#E11D48]'
+                        : 'bg-[#FFFFFF] dark:bg-[#151C28] border-black/10 dark:border-white/10 text-[#475569] dark:text-[#94A3B8]'
+                    }`}
+                  >
+                    <Heart className={`w-3.5 h-3.5 ${isFavoriteMeal ? 'fill-current' : ''}`} />
+                  </button>
+                </div>
+              </div>
             </div>
-            <p className="text-[#475569] dark:text-[#94A3B8] leading-relaxed">
-              {fuelSuggestion.limitOrSwapTip}
-            </p>
+
+            <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] space-y-1.5 flex flex-col justify-center">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#c2410c] dark:text-[#FF9F43]">
+                Smart Nutrition Swap
+              </div>
+              <p className="text-[#475569] dark:text-[#94A3B8] leading-relaxed">
+                {fuelSuggestion.limitOrSwapTip}
+              </p>
+              {fuelSuggestion.dietNote && (
+                <p className="text-[11px] text-[#0e7490] dark:text-[#22D3EE] font-medium">
+                  {fuelSuggestion.dietNote}
+                </p>
+              )}
+            </div>
           </div>
         </div>
       </section>
@@ -1344,6 +1427,186 @@ export const TodayView: React.FC = () => {
                 );
               })}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== OPTIONAL 2-STEP QUICK SETUP MODAL ==================== */}
+      {quickSetupOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-6">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="2-Step Quick Setup"
+            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/15 p-5 sm:p-6 space-y-4 shadow-2xl text-[#0B0F17] dark:text-[#F4F7FA]"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#E11D48]">
+                  Step {setupStep} of 2 · Optional Setup
+                </div>
+                <h3 className="font-display text-2xl font-extrabold uppercase">
+                  {setupStep === 1 ? 'Goal & Training Space' : 'Body Stats (Optional)'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuickSetupOpen(false)}
+                aria-label="Close setup"
+                className="min-h-[44px] min-w-[44px] rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {setupStep === 1 ? (
+              <div className="space-y-4 text-xs">
+                <div className="space-y-2">
+                  <div className="font-bold uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
+                    Primary Goal
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        'Build muscle',
+                        'Lose body fat',
+                        'Build strength',
+                        'Improve endurance',
+                        'Gain healthy weight',
+                        'General fitness',
+                      ] as FitnessGoal[]
+                    ).map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => setSetupGoal(g)}
+                        className={`min-h-[44px] px-3 py-2 rounded-xl font-bold text-left cursor-pointer border ${
+                          setupGoal === g
+                            ? 'bg-[#E11D48] border-[#E11D48] text-white'
+                            : 'bg-[#F4F7FA] dark:bg-[#0B0F17] border-black/5 dark:border-white/10'
+                        }`}
+                      >
+                        {g}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="font-bold uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
+                    Where Do You Train?
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['Commercial gym', 'Home', 'Both'] as TrainingLocation[]).map((loc) => (
+                      <button
+                        key={loc}
+                        type="button"
+                        onClick={() => setSetupLocation(loc)}
+                        className={`min-h-[44px] px-2.5 py-2 rounded-xl font-bold text-center cursor-pointer border ${
+                          setupLocation === loc
+                            ? 'bg-[#C6F432] border-[#C6F432] text-[#0B0F17]'
+                            : 'bg-[#F4F7FA] dark:bg-[#0B0F17] border-black/5 dark:border-white/10'
+                        }`}
+                      >
+                        {loc === 'Commercial gym' ? 'Gym' : loc}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateExtraPrefs({ onboardingDismissed: true });
+                      setQuickSetupOpen(false);
+                    }}
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] font-bold text-[#475569] dark:text-[#94A3B8] cursor-pointer"
+                  >
+                    Skip for now
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSetupStep(2)}
+                    className="min-h-[44px] px-5 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white font-extrabold cursor-pointer flex items-center gap-1.5"
+                  >
+                    <span>Next: Body Stats</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4 text-xs">
+                <p className="text-[#475569] dark:text-[#94A3B8]">
+                  Optional — used only to estimate daily calories, protein, and hydration targets.
+                </p>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">
+                      Weight (kg)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={setupWeight}
+                      onChange={(e) => setSetupWeight(e.target.value)}
+                      className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">
+                      Height (cm)
+                    </label>
+                    <input
+                      type="number"
+                      value={setupHeight}
+                      onChange={(e) => setSetupHeight(e.target.value)}
+                      className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">
+                      Age
+                    </label>
+                    <input
+                      type="number"
+                      value={setupAge}
+                      onChange={(e) => setSetupAge(e.target.value)}
+                      className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setSetupStep(1)}
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] font-bold cursor-pointer"
+                  >
+                    Back
+                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={savingSetup}
+                      onClick={() => void handleCompleteQuickSetup(false)}
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] font-bold text-[#475569] dark:text-[#94A3B8] cursor-pointer"
+                    >
+                      Skip Stats
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingSetup}
+                      onClick={() => void handleCompleteQuickSetup(true)}
+                      className="min-h-[44px] px-5 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white font-extrabold cursor-pointer flex items-center gap-1.5"
+                    >
+                      <Check className="w-4 h-4" />
+                      <span>{savingSetup ? 'Saving...' : 'Save & Personalize'}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

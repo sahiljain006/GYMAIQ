@@ -739,7 +739,7 @@ const GymShell: React.FC = () => {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-6 pb-24 md:pb-10">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-6 pb-28 md:pb-10">
         <div className={activeSection === 'today' ? 'block' : 'hidden'}>
           <TodayView />
         </div>
@@ -772,29 +772,59 @@ const GymShell: React.FC = () => {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-[#0B0F17] dark:bg-[#151C28] border border-[#C6F432]/50 text-[#F4F7FA] text-xs font-extrabold shadow-2xl flex items-center gap-2 max-w-[92vw]"
+          className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-[#0B0F17] dark:bg-[#151C28] border border-[#C6F432]/50 text-[#F4F7FA] text-xs font-extrabold shadow-2xl flex items-center gap-2 max-w-[92vw]"
         >
           <Check className="w-4 h-4 text-[#C6F432] shrink-0" />
           <span className="truncate">{toastMessage}</span>
         </div>
       )}
 
-      {/* Fixed 5-Tab Mobile Bottom Navigation (hidden while soft keyboard is focused) */}
+      {/* Fixed 5-Tab Mobile Bottom Navigation with Elevated Center AI Coach */}
       {!keyboardOpen && (
         <nav
           aria-label="Mobile Navigation"
           className="md:hidden fixed bottom-0 inset-x-0 bg-white/95 dark:bg-[#0B0F17]/95 backdrop-blur-xl border-t border-black/[0.08] dark:border-white/[0.08] z-40 pb-safe"
         >
-          <div className="h-16 grid grid-cols-5">
+          <div className="h-[68px] grid grid-cols-5 items-end pb-1.5">
             {NAV_TABS.map((tab) => {
               const Icon = tab.icon;
               const active = activeSection === tab.id;
+              if (tab.id === 'coach') {
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => handleSelectSection(tab.id)}
+                    aria-label="AI Coach"
+                    aria-current={active ? 'page' : undefined}
+                    className="min-h-[44px] flex flex-col items-center justify-end cursor-pointer relative group"
+                  >
+                    <span
+                      className={`-mt-6 w-[56px] h-[56px] rounded-full bg-[#E11D48] hover:bg-[#be123c] active:scale-95 text-white flex items-center justify-center shadow-[0_8px_22px_rgba(225,29,72,0.45)] ring-4 ring-white dark:ring-[#0B0F17] transition-transform ${
+                        active ? 'brightness-110' : ''
+                      }`}
+                    >
+                      <Icon className="w-6 h-6 text-white" />
+                    </span>
+                    <span
+                      className={`font-display uppercase tracking-wide text-[10px] font-bold leading-none mt-1 whitespace-nowrap ${
+                        active
+                          ? 'text-[#E11D48]'
+                          : 'text-[#475569] dark:text-[#94A3B8] group-hover:text-[#E11D48]'
+                      }`}
+                    >
+                      {tab.mobileLabel}
+                    </span>
+                  </button>
+                );
+              }
               return (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => handleSelectSection(tab.id)}
-                  className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors cursor-pointer relative ${
+                  aria-current={active ? 'page' : undefined}
+                  className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors cursor-pointer relative ${
                     active
                       ? 'text-[#E11D48]'
                       : 'text-[#475569] dark:text-[#94A3B8] hover:text-[#E11D48]'

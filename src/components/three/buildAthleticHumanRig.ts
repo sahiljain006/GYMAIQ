@@ -26,12 +26,16 @@ export interface AthleticRig {
     barbell: THREE.Group;
     dumbbellL: THREE.Group;
     dumbbellR: THREE.Group;
+    gobletDumbbell: THREE.Group;
     kettlebell: THREE.Group;
     bench: THREE.Group;
     pullupBar: THREE.Group;
     mat: THREE.Group;
     cableHandleL: THREE.Group;
     cableHandleR: THREE.Group;
+    cableLineL: THREE.Mesh;
+    cableLineR: THREE.Mesh;
+    cableAnchorBar: THREE.Group;
     handGripper: THREE.Group;
     inclineBench: THREE.Group;
     legPressSled: THREE.Group;
@@ -534,17 +538,37 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
       )
     );
 
-    // Anatomical sculpted athletic fist/hand
+    // Anatomical sculpted athletic palm + thumb + curled finger grip
     const hand = new THREE.Group();
     hand.position.set(0, -0.255, 0);
     elbow.add(hand);
+    // Palm block
     hand.add(
       createStructuralMesh(
-        new THREE.CapsuleGeometry(0.024, 0.046, 6, 12),
+        new THREE.CapsuleGeometry(0.022, 0.036, 6, 12),
         baseBody,
-        [0, -0.032, 0.006],
-        [0.12, 0, 0],
-        [0.85, 1, 1.1]
+        [0, -0.028, 0.004],
+        [0.08, 0, 0],
+        [0.88, 1, 1.04]
+      )
+    );
+    // Curled fingers wrapping grip zone
+    hand.add(
+      createStructuralMesh(
+        new THREE.CapsuleGeometry(0.017, 0.032, 6, 10),
+        baseBody,
+        [0, -0.052, 0.018],
+        [0.68, 0, 0],
+        [0.92, 1, 0.85]
+      )
+    );
+    // Opposing thumb
+    hand.add(
+      createStructuralMesh(
+        new THREE.CapsuleGeometry(0.01, 0.024, 6, 8),
+        baseBody,
+        [side * -0.024, -0.024, 0.02],
+        [0.42, 0, side * 0.45]
       )
     );
 
@@ -685,8 +709,17 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
   const dumbbellR = createDumbbellProp();
   leftArm.hand.add(dumbbellL);
   rightArm.hand.add(dumbbellR);
-  dumbbellL.position.set(0, -0.04, 0);
-  dumbbellR.position.set(0, -0.04, 0);
+  dumbbellL.position.set(0, -0.04, 0.005);
+  dumbbellR.position.set(0, -0.04, 0.005);
+
+  // Centered vertical goblet dumbbell held against upper chest by both hands
+  const gobletDumbbell = new THREE.Group();
+  gobletDumbbell.add(createStructuralMesh(new THREE.CylinderGeometry(0.016, 0.016, 0.22, 12), steelMat, [0, 0, 0]));
+  gobletDumbbell.add(createStructuralMesh(new THREE.CylinderGeometry(0.088, 0.088, 0.048, 14), weightPlateMat, [0, 0.095, 0]));
+  gobletDumbbell.add(createStructuralMesh(new THREE.CylinderGeometry(0.062, 0.062, 0.05, 14), primaryHighlight, [0, 0.098, 0]));
+  gobletDumbbell.add(createStructuralMesh(new THREE.CylinderGeometry(0.072, 0.072, 0.044, 14), weightPlateMat, [0, -0.095, 0]));
+  gobletDumbbell.visible = false;
+  root.add(gobletDumbbell);
 
   const kettlebell = new THREE.Group();
   kettlebell.add(createStructuralMesh(new THREE.SphereGeometry(0.085, 18, 16), weightPlateMat, [0, -0.08, 0]));
@@ -746,6 +779,29 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
   rightArm.hand.add(cableHandleR);
   cableHandleL.position.set(0, -0.04, 0.02);
   cableHandleR.position.set(0, -0.04, 0.02);
+
+  // Dynamic taut cable lines + overhead pulley bar for cable exercises & lat pulldowns
+  const cableLineL = createStructuralMesh(
+    new THREE.CylinderGeometry(0.0055, 0.0055, 1, 8),
+    steelMat,
+    [0, 1, 0]
+  );
+  cableLineL.visible = false;
+  root.add(cableLineL);
+
+  const cableLineR = createStructuralMesh(
+    new THREE.CylinderGeometry(0.0055, 0.0055, 1, 8),
+    steelMat,
+    [0, 1, 0]
+  );
+  cableLineR.visible = false;
+  root.add(cableLineR);
+
+  const cableAnchorBar = new THREE.Group();
+  cableAnchorBar.add(createStructuralMesh(new THREE.CylinderGeometry(0.034, 0.034, 0.024, 16), primaryHighlight, [0, 0, 0], [0, 0, Math.PI / 2]));
+  cableAnchorBar.add(createStructuralMesh(new THREE.BoxGeometry(0.14, 0.08, 0.14), shortsMat, [0, 0.05, 0]));
+  cableAnchorBar.visible = false;
+  root.add(cableAnchorBar);
 
   // Hand Gripper prop (two angled ergonomic handles + spring coil)
   const handGripper = new THREE.Group();
@@ -832,11 +888,15 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
     rightLeg.foot.rotation.set(0, 0, 0);
 
     barbell.visible = false;
+    barbell.rotation.set(0, 0, 0);
     dumbbellL.visible = false;
     dumbbellR.visible = false;
     dumbbellL.rotation.set(0, 0, 0);
     dumbbellR.rotation.set(0, 0, 0);
+    gobletDumbbell.visible = false;
+    gobletDumbbell.rotation.set(0, 0, 0);
     kettlebell.visible = false;
+    kettlebell.rotation.set(0, 0, 0);
     bench.visible = false;
     inclineBench.visible = false;
     legPressSled.visible = false;
@@ -844,6 +904,9 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
     mat.visible = false;
     cableHandleL.visible = false;
     cableHandleR.visible = false;
+    cableLineL.visible = false;
+    cableLineR.visible = false;
+    cableAnchorBar.visible = false;
     handGripper.visible = false;
     bench.rotation.set(0, 0, 0);
     bench.position.set(0, 0, 0);
@@ -883,12 +946,16 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
       barbell,
       dumbbellL,
       dumbbellR,
+      gobletDumbbell,
       kettlebell,
       bench,
       pullupBar,
       mat,
       cableHandleL,
       cableHandleR,
+      cableLineL,
+      cableLineR,
+      cableAnchorBar,
       handGripper,
       inclineBench,
       legPressSled,

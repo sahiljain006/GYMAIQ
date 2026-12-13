@@ -138,14 +138,22 @@ export const ExerciseInspectModal: React.FC = () => {
             </button>
 
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-xs text-[#475569] dark:text-[#94A3B8]">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#475569] dark:text-[#94A3B8]">
                 <span className="font-bold text-[#E11D48] whitespace-nowrap shrink-0">{primaryRegion}</span>
                 <span aria-hidden="true" className="shrink-0">·</span>
                 <span className="whitespace-nowrap shrink-0">{inspectedExercise.difficulty}</span>
+                {inspectedExercise.demoType === 'guide' && (
+                  <>
+                    <span aria-hidden="true" className="shrink-0">·</span>
+                    <span className="px-2 py-0.5 rounded-md bg-[#22D3EE]/15 text-[#0e7490] dark:text-[#22D3EE] text-[10px] font-extrabold uppercase tracking-wider shrink-0">
+                      Guided Form &amp; Mobility
+                    </span>
+                  </>
+                )}
                 <span aria-hidden="true" className="shrink-0">·</span>
                 <span className="truncate">{(inspectedExercise.equipment || []).join(', ')}</span>
               </div>
-              <h2 className="font-display text-xl sm:text-3xl font-bold uppercase tracking-tight mt-0.5 truncate">
+              <h2 className="font-display text-xl sm:text-3xl font-bold uppercase tracking-tight mt-0.5 line-clamp-2 leading-tight">
                 {inspectedExercise.name}
               </h2>
             </div>

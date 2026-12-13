@@ -122,12 +122,13 @@ export const ExercisePanelCard: React.FC<ExercisePanelCardProps> = ({
           />
 
           <div className="min-w-0 flex-1 space-y-1">
-            <h3 className="font-display text-lg sm:text-xl font-bold uppercase tracking-tight leading-snug text-[#0B0F17] dark:text-[#F4F7FA] group-hover:text-[#E11D48] transition-colors truncate">
+            <h3 className="font-display text-lg sm:text-xl font-bold uppercase tracking-tight leading-snug text-[#0B0F17] dark:text-[#F4F7FA] group-hover:text-[#E11D48] transition-colors line-clamp-2">
               {title}
             </h3>
             <div className="text-xs font-medium text-[#475569] dark:text-[#94A3B8] truncate">
               {equipmentLabel}
               {exercise?.difficulty ? ` · ${exercise.difficulty}` : ''}
+              {exercise?.demoType === 'guide' ? ' · Guided' : ''}
             </div>
             <div className="text-[11px] font-semibold text-[#E11D48] font-mono-tabular">
               {prescription}

@@ -8,7 +8,6 @@ import {
 } from '../../services/firebase';
 import {
   CoachGender,
-  CoachLanguage,
   CoachMealItem,
   DifficultyLevel,
   FitnessGoal,
@@ -95,8 +94,6 @@ export const ProfileView: React.FC = () => {
     setVoiceCoachEnabled,
     coachGender,
     setCoachGender,
-    coachLanguage,
-    setCoachLanguage,
     updateOnboardingProfile,
     regenerateWorkoutPlan,
     measurements,
@@ -105,6 +102,8 @@ export const ProfileView: React.FC = () => {
     deleteNutritionEntry,
     registerBackDismissHandler,
     showToast,
+    extraPrefs,
+    updateExtraPrefs,
   } = useGym();
 
   const safeEquipment = Array.isArray(profile?.equipment) ? profile.equipment : [];
@@ -143,7 +142,7 @@ export const ProfileView: React.FC = () => {
   );
   const [allergies, setAllergies] = useState(profile?.allergies || '');
   const [showFoodLogger, setShowFoodLogger] = useState(false);
-  const [dietFilter, setDietFilter] = useState<'All' | 'Vegetarian' | 'Eggetarian' | 'Non-Vegetarian'>('All');
+  const [dietFilter, setDietFilter] = useState<'All' | 'Vegetarian' | 'Eggetarian' | 'Non-Vegetarian' | 'Vegan'>('All');
   const [foodSearch, setFoodSearch] = useState('');
   const [mealSlot, setMealSlot] = useState<NutritionLog['mealType']>('Lunch');
   const [aiMealsLoading, setAiMealsLoading] = useState(false);
@@ -197,6 +196,7 @@ export const ProfileView: React.FC = () => {
   const todayStr = getTodayDateStr();
   const hasMacros = hasCompleteMacroProfile(profile);
   const targets = useMemo(() => (hasMacros ? calculateNutritionTargets(profile) : null), [profile, hasMacros]);
+  const activeWaterTargetMl = extraPrefs.waterTargetMl || targets?.waterMl || calculateNutritionTargets(profile).waterMl;
 
   const todaysLogs = useMemo(
     () => safeNutritionLogs.filter((n) => n?.dateStr === todayStr),
@@ -227,7 +227,11 @@ export const ProfileView: React.FC = () => {
       .filter((s) => s.length >= 2);
 
     return (Array.isArray(FOOD_DATABASE) ? FOOD_DATABASE : []).filter((f) => {
-      if (dietFilter !== 'All' && f.dietType !== dietFilter) return false;
+      if (dietFilter === 'Vegan') {
+        if (!f.vegan) return false;
+      } else if (dietFilter !== 'All' && f.dietType !== dietFilter) {
+        return false;
+      }
       if (allergyTokens.length > 0) {
         const itemAllergens = (f.allergens || []).map((a) => a.toLowerCase());
         const hitAllergen = allergyTokens.some(
@@ -342,12 +346,14 @@ export const ProfileView: React.FC = () => {
     setAiMealsLoading(true);
     setAiMealError(null);
     try {
+      const prefLower = (profile.dietaryPreference || '').toLowerCase();
+      const mappedDietType = prefLower.includes('vegan')
+        ? 'Vegan'
+        : prefLower.includes('veg') && !prefLower.includes('non')
+          ? 'Vegetarian'
+          : 'Balanced';
       const res = await requestAiMealPlan({
-        dietType:
-          (profile.dietaryPreference || '').includes('Veg') &&
-          !(profile.dietaryPreference || '').includes('Non')
-            ? 'Vegetarian'
-            : 'Balanced',
+        dietType: mappedDietType,
         budgetMode: true,
         calorieTarget: targets?.calories ?? 2200,
         proteinTargetG: targets?.proteinG ?? 120,
@@ -738,32 +744,6 @@ export const ProfileView: React.FC = () => {
             </div>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between gap-2 text-xs">
-            <span className="font-bold text-[#475569] dark:text-[#94A3B8]">Coach Language</span>
-            <div className="flex items-center gap-1">
-              {(
-                [
-                  { id: 'en', label: 'EN' },
-                  { id: 'hi', label: 'हिन्दी' },
-                  { id: 'ta', label: 'தமிழ்' },
-                ] as Array<{ id: CoachLanguage; label: string }>
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setCoachLanguage(opt.id)}
-                  className={`min-h-[40px] px-2.5 rounded-xl text-xs font-extrabold cursor-pointer ${
-                    coachLanguage === opt.id
-                      ? 'bg-[#22D3EE] text-[#0B0F17]'
-                      : 'bg-[#FFFFFF] dark:bg-[#151C28] text-[#475569] dark:text-[#94A3B8]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
           <button
             type="button"
             onClick={() => setEditingFood((v) => !v)}
@@ -790,6 +770,7 @@ export const ProfileView: React.FC = () => {
                 <option value="Vegetarian">Vegetarian</option>
                 <option value="Eggetarian">Eggetarian</option>
                 <option value="Non-Vegetarian">Non-Vegetarian</option>
+                <option value="Vegan">Vegan</option>
               </select>
             </div>
 
@@ -832,7 +813,9 @@ export const ProfileView: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-bold">
                 <Droplets className="w-4 h-4 text-[#E11D48]" />
-                <span>Water: {(todayTotals.waterMl / 1000).toFixed(2)} L</span>
+                <span>
+                  Water: {(todayTotals.waterMl / 1000).toFixed(2)} / {(activeWaterTargetMl / 1000).toFixed(1)} L
+                </span>
               </div>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -859,6 +842,33 @@ export const ProfileView: React.FC = () => {
                   <span>{aiMealsLoading ? 'Loading...' : 'AI Meals'}</span>
                 </button>
               </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="font-bold text-[#475569] dark:text-[#94A3B8] mr-1">Daily Water Target:</span>
+              {[
+                { label: 'Auto', val: undefined },
+                { label: '2.0L', val: 2000 },
+                { label: '2.5L', val: 2500 },
+                { label: '3.0L', val: 3000 },
+                { label: '3.5L', val: 3500 },
+              ].map((opt) => {
+                const active = opt.val === extraPrefs.waterTargetMl;
+                return (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => updateExtraPrefs({ waterTargetMl: opt.val })}
+                    className={`min-h-[34px] px-2.5 rounded-lg font-bold cursor-pointer ${
+                      active
+                        ? 'bg-[#22D3EE] text-[#0B0F17]'
+                        : 'bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#475569] dark:text-[#94A3B8]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
 
             {aiMealError && <div className="text-xs text-[#E11D48] font-semibold">{aiMealError}</div>}
@@ -888,7 +898,7 @@ export const ProfileView: React.FC = () => {
                   </option>
                 ))}
               </select>
-              {(['All', 'Vegetarian', 'Eggetarian', 'Non-Vegetarian'] as const).map((f) => (
+              {(['All', 'Vegetarian', 'Eggetarian', 'Non-Vegetarian', 'Vegan'] as const).map((f) => (
                 <button
                   key={f}
                   type="button"

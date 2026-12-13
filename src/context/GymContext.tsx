@@ -35,6 +35,7 @@ import {
   CoachMessage,
   CoachMuscleFocus,
   Exercise,
+  ExtraUserPrefs,
   MuscleId,
   MuscleRegion,
   NutritionLog,
@@ -219,9 +220,39 @@ interface GymContextValue {
   cloudSyncError: string | null;
   toastMessage: string | null;
   showToast: (msg: string) => void;
+  extraPrefs: ExtraUserPrefs;
+  updateExtraPrefs: (updates: Partial<ExtraUserPrefs>) => void;
+  toggleFoodPreference: (foodId: string, kind: 'like' | 'dislike' | 'favorite') => void;
 }
 
 const GymContext = createContext<GymContextValue | null>(null);
+
+function scopedStorageKey(scope: string, name: string): string {
+  const safeScope = (scope || 'guest').replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `gymaiq_${safeScope}_${name}`;
+}
+
+const DEFAULT_EXTRA_PREFS: ExtraUserPrefs = {
+  likedFoodIds: [],
+  dislikedFoodIds: [],
+  favoriteFoodIds: [],
+};
+
+function normalizeExtraPrefs(raw: Partial<ExtraUserPrefs> | null | undefined): ExtraUserPrefs {
+  const safe = raw && typeof raw === 'object' ? raw : {};
+  const cleanIds = (arr: unknown) =>
+    Array.isArray(arr) ? arr.filter((id): id is string => typeof id === 'string' && id.length > 0).slice(0, 60) : [];
+  return {
+    likedFoodIds: cleanIds(safe.likedFoodIds),
+    dislikedFoodIds: cleanIds(safe.dislikedFoodIds),
+    favoriteFoodIds: cleanIds(safe.favoriteFoodIds),
+    waterTargetMl:
+      typeof safe.waterTargetMl === 'number' && safe.waterTargetMl >= 1200 && safe.waterTargetMl <= 6000
+        ? Math.round(safe.waterTargetMl)
+        : undefined,
+    onboardingDismissed: Boolean(safe.onboardingDismissed),
+  };
+}
 
 function readStoredJson<T>(key: string, fallback: T): T {
   if (typeof window === 'undefined') return fallback;
@@ -472,41 +503,43 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (typeof window === 'undefined') return 'male';
     return window.localStorage.getItem('gymaiq_coach_gender') === 'female' ? 'female' : 'male';
   });
-  const [coachLanguage, setCoachLanguageState] = useState<CoachLanguage>(() => {
-    if (typeof window === 'undefined') return 'en';
-    const raw = window.localStorage.getItem('gymaiq_coach_lang');
-    return raw === 'hi' || raw === 'ta' ? raw : 'en';
-  });
+  const [coachLanguage] = useState<CoachLanguage>('en');
+  const storageScope = firebaseUser?.uid || 'guest';
+
   const [recentlyViewedExerciseIds, setRecentlyViewedExerciseIds] = useState<string[]>(() => {
-    const parsed = readStoredJson<string[]>('gymaiq_recent_exercises', []);
+    const parsed = readStoredJson<string[]>(scopedStorageKey('guest', 'recent_exercises'), []);
     return Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string').slice(0, 12) : [];
   });
 
   const [scannedEquipment, setScannedEquipmentState] = useState<string[]>(() => {
-    const parsed = readStoredJson<string[]>('gymaiq_scanned_eq', []);
+    const parsed = readStoredJson<string[]>(scopedStorageKey('guest', 'scanned_eq'), []);
     return Array.isArray(parsed)
       ? parsed.filter((item) => item && item !== 'All equipment')
       : [];
   });
 
   const [activeWorkout, setActiveWorkout] = useState<ActiveWorkoutSession | null>(() =>
-    normalizeActiveWorkout(readStoredJson<unknown>('gymaiq_active_workout', null))
+    normalizeActiveWorkout(readStoredJson<unknown>(scopedStorageKey('guest', 'active_workout'), null))
   );
 
   const [workoutHistory, setWorkoutHistory] = useState<WorkoutLog[]>(() =>
-    normalizeWorkoutLogs(readStoredJson<unknown>('gymaiq_workout_history', []))
+    normalizeWorkoutLogs(readStoredJson<unknown>(scopedStorageKey('guest', 'workout_history'), []))
   );
 
   const [nutritionLogs, setNutritionLogs] = useState<NutritionLog[]>(() =>
-    normalizeNutritionLogs(readStoredJson<unknown>('gymaiq_nutrition_logs', []))
+    normalizeNutritionLogs(readStoredJson<unknown>(scopedStorageKey('guest', 'nutrition_logs'), []))
   );
 
   const [measurements, setMeasurements] = useState<BodyMeasurement[]>(() =>
-    normalizeMeasurements(readStoredJson<unknown>('gymaiq_measurements', []))
+    normalizeMeasurements(readStoredJson<unknown>(scopedStorageKey('guest', 'measurements'), []))
   );
 
   const [workoutPlans, setWorkoutPlans] = useState<WorkoutPlan[]>(() =>
-    normalizeWorkoutPlans(readStoredJson<unknown>('gymaiq_plans', []))
+    normalizeWorkoutPlans(readStoredJson<unknown>(scopedStorageKey('guest', 'plans'), []))
+  );
+
+  const [extraPrefs, setExtraPrefs] = useState<ExtraUserPrefs>(() =>
+    normalizeExtraPrefs(readStoredJson<Partial<ExtraUserPrefs>>(scopedStorageKey('guest', 'extra_prefs'), DEFAULT_EXTRA_PREFS))
   );
 
   const [detectedGearLabels, setDetectedGearLabels] = useState<string[]>([]);
@@ -550,21 +583,69 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const setCoachLanguage = (lang: CoachLanguage) => {
-    setCoachLanguageState(lang);
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem('gymaiq_coach_lang', lang);
-    }
+  const setCoachLanguage = (_lang: CoachLanguage) => {
+    // App language is standardized on English
   };
+
+  const updateExtraPrefs = useCallback(
+    (updates: Partial<ExtraUserPrefs>) => {
+      setExtraPrefs((prev) => {
+        const next = normalizeExtraPrefs({ ...prev, ...updates });
+        writeStoredJson(scopedStorageKey(storageScope, 'extra_prefs'), next);
+        return next;
+      });
+    },
+    [storageScope]
+  );
+
+  const toggleFoodPreference = useCallback(
+    (foodId: string, kind: 'like' | 'dislike' | 'favorite') => {
+      setExtraPrefs((prev) => {
+        const liked = new Set(prev.likedFoodIds);
+        const disliked = new Set(prev.dislikedFoodIds);
+        const favs = new Set(prev.favoriteFoodIds);
+        if (kind === 'like') {
+          if (liked.has(foodId)) liked.delete(foodId);
+          else {
+            liked.add(foodId);
+            disliked.delete(foodId);
+          }
+        } else if (kind === 'dislike') {
+          if (disliked.has(foodId)) disliked.delete(foodId);
+          else {
+            disliked.add(foodId);
+            liked.delete(foodId);
+            favs.delete(foodId);
+          }
+        } else {
+          if (favs.has(foodId)) favs.delete(foodId);
+          else {
+            favs.add(foodId);
+            disliked.delete(foodId);
+          }
+        }
+        const next = normalizeExtraPrefs({
+          ...prev,
+          likedFoodIds: Array.from(liked),
+          dislikedFoodIds: Array.from(disliked),
+          favoriteFoodIds: Array.from(favs),
+        });
+        writeStoredJson(scopedStorageKey(storageScope, 'extra_prefs'), next);
+        return next;
+      });
+    },
+    [storageScope]
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const key = scopedStorageKey(storageScope, 'active_workout');
     if (activeWorkout) {
-      window.localStorage.setItem('gymaiq_active_workout', JSON.stringify(activeWorkout));
+      window.localStorage.setItem(key, JSON.stringify(activeWorkout));
     } else {
-      window.localStorage.removeItem('gymaiq_active_workout');
+      window.localStorage.removeItem(key);
     }
-  }, [activeWorkout]);
+  }, [activeWorkout, storageScope]);
 
   //Foreground active workout timer safety (pause recovery gap when hidden > 2 min)
   useEffect(() => {
@@ -635,9 +716,36 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   useEffect(() => {
-    if (!authReady || !firebaseUser) {
+    if (!authReady) return;
+    const scope = firebaseUser?.uid || 'guest';
+    const parsedRecent = readStoredJson<string[]>(scopedStorageKey(scope, 'recent_exercises'), []);
+    setRecentlyViewedExerciseIds(
+      Array.isArray(parsedRecent) ? parsedRecent.filter((id) => typeof id === 'string').slice(0, 12) : []
+    );
+    setExtraPrefs(
+      normalizeExtraPrefs(
+        readStoredJson<Partial<ExtraUserPrefs>>(scopedStorageKey(scope, 'extra_prefs'), DEFAULT_EXTRA_PREFS)
+      )
+    );
+    setActiveWorkout(
+      normalizeActiveWorkout(readStoredJson<unknown>(scopedStorageKey(scope, 'active_workout'), null))
+    );
+
+    if (!firebaseUser) {
+      setCloudSyncError(null);
+      setCoachMessages([]);
+      setWorkoutHistory(normalizeWorkoutLogs(readStoredJson<unknown>(scopedStorageKey('guest', 'workout_history'), [])));
+      setNutritionLogs(normalizeNutritionLogs(readStoredJson<unknown>(scopedStorageKey('guest', 'nutrition_logs'), [])));
+      setMeasurements(normalizeMeasurements(readStoredJson<unknown>(scopedStorageKey('guest', 'measurements'), [])));
+      setWorkoutPlans(normalizeWorkoutPlans(readStoredJson<unknown>(scopedStorageKey('guest', 'plans'), [])));
+      const guestEq = readStoredJson<string[]>(scopedStorageKey('guest', 'scanned_eq'), []);
+      setScannedEquipmentState(Array.isArray(guestEq) ? guestEq.filter((item) => item && item !== 'All equipment') : []);
+      setProfile((prev) =>
+        normalizeProfile(readStoredJson<Partial<UserProfile>>('gymaiq_guest_profile', {}), prev.theme)
+      );
       return;
     }
+
     const uid = firebaseUser.uid;
     let firstProfileCheck = true;
 
@@ -648,6 +756,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setMeasurements([]);
     setCoachMessages([]);
     setWorkoutPlans([]);
+    setScannedEquipmentState([]);
 
     let syncErrorNotified = false;
     const handleSyncError = () => {
@@ -811,7 +920,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setInspectedExerciseState(ex);
       setRecentlyViewedExerciseIds((prev) => {
         const next = [ex.id, ...prev.filter((id) => id !== ex.id)].slice(0, 12);
-        writeStoredJson('gymaiq_recent_exercises', next);
+        writeStoredJson(scopedStorageKey(storageScope, 'recent_exercises'), next);
         return next;
       });
       trackGymEvent('Exercise Viewed', {
@@ -820,7 +929,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         difficulty: ex.difficulty,
       });
     },
-    [pushBrowserHistoryMarker]
+    [pushBrowserHistoryMarker, storageScope]
   );
 
   const jumpToMuscleExercises = useCallback(
@@ -914,7 +1023,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!firebaseUser) writeStoredJson('gymaiq_guest_profile', next);
       return next;
     });
-    writeStoredJson('gymaiq_scanned_eq', clean);
+    writeStoredJson(scopedStorageKey(storageScope, 'scanned_eq'), clean);
     if (firebaseUser) {
       updateUserProfileFields(firebaseUser.uid, { equipment: clean }).catch(() => {});
     }
@@ -990,10 +1099,18 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await signOutUser();
     setCloudSyncError(null);
     setCoachMessages([]);
-    setWorkoutHistory(normalizeWorkoutLogs(readStoredJson<unknown>('gymaiq_workout_history', [])));
-    setNutritionLogs(normalizeNutritionLogs(readStoredJson<unknown>('gymaiq_nutrition_logs', [])));
-    setMeasurements(normalizeMeasurements(readStoredJson<unknown>('gymaiq_measurements', [])));
-    setWorkoutPlans(normalizeWorkoutPlans(readStoredJson<unknown>('gymaiq_plans', [])));
+    setWorkoutHistory(normalizeWorkoutLogs(readStoredJson<unknown>(scopedStorageKey('guest', 'workout_history'), [])));
+    setNutritionLogs(normalizeNutritionLogs(readStoredJson<unknown>(scopedStorageKey('guest', 'nutrition_logs'), [])));
+    setMeasurements(normalizeMeasurements(readStoredJson<unknown>(scopedStorageKey('guest', 'measurements'), [])));
+    setWorkoutPlans(normalizeWorkoutPlans(readStoredJson<unknown>(scopedStorageKey('guest', 'plans'), [])));
+    setExtraPrefs(
+      normalizeExtraPrefs(
+        readStoredJson<Partial<ExtraUserPrefs>>(scopedStorageKey('guest', 'extra_prefs'), DEFAULT_EXTRA_PREFS)
+      )
+    );
+    setActiveWorkout(
+      normalizeActiveWorkout(readStoredJson<unknown>(scopedStorageKey('guest', 'active_workout'), null))
+    );
     setProfile((prev) =>
       normalizeProfile(readStoredJson<Partial<UserProfile>>('gymaiq_guest_profile', {}), prev.theme)
     );
@@ -1027,7 +1144,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setProfile(nextProfile);
     if (Array.isArray(updates.equipment)) {
       setScannedEquipmentState(nextProfile.equipment);
-      writeStoredJson('gymaiq_scanned_eq', nextProfile.equipment);
+      writeStoredJson(scopedStorageKey(storageScope, 'scanned_eq'), nextProfile.equipment);
     }
     if (updates.trainingLocation === 'Home') {
       setTrainLocation('Home');
@@ -1099,7 +1216,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const nextPlans = [localPlan, ...workoutPlans].slice(0, 6);
     setWorkoutPlans(nextPlans);
-    writeStoredJson('gymaiq_plans', nextPlans);
+    writeStoredJson(scopedStorageKey(storageScope, 'plans'), nextPlans);
   };
 
   const regenerateWorkoutPlan = async (customProfile?: UserProfile) => {
@@ -1137,7 +1254,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     const next = [localItem, ...nutritionLogs].slice(0, 60);
     setNutritionLogs(next);
-    writeStoredJson('gymaiq_nutrition_logs', next);
+    writeStoredJson(scopedStorageKey(storageScope, 'nutrition_logs'), next);
   };
 
   const deleteNutritionEntry = async (id: string) => {
@@ -1151,7 +1268,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     const next = nutritionLogs.filter((n) => n.id !== id);
     setNutritionLogs(next);
-    writeStoredJson('gymaiq_nutrition_logs', next);
+    writeStoredJson(scopedStorageKey(storageScope, 'nutrition_logs'), next);
   };
 
   const logMeasurement = async (entry: Omit<BodyMeasurement, 'id' | 'userId' | 'createdAt'>) => {
@@ -1171,7 +1288,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     const next = [localItem, ...measurements].slice(0, 30);
     setMeasurements(next);
-    writeStoredJson('gymaiq_measurements', next);
+    writeStoredJson(scopedStorageKey(storageScope, 'measurements'), next);
   };
 
   const appendCoachMessage = async (msg: Omit<CoachMessage, 'id' | 'userId' | 'createdAt'>) => {
@@ -1567,7 +1684,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setCloudSyncError(null);
         } catch {
           setWorkoutHistory(nextHistory);
-          writeStoredJson('gymaiq_workout_history', nextHistory);
+          writeStoredJson(scopedStorageKey(storageScope, 'workout_history'), nextHistory);
           showToast('Cloud save to gymaiq-app failed; saved workout locally.');
         }
       } else {
@@ -1577,7 +1694,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           writeStoredJson('gymaiq_guest_profile', updated);
           return updated;
         });
-        writeStoredJson('gymaiq_workout_history', nextHistory);
+        writeStoredJson(scopedStorageKey('guest', 'workout_history'), nextHistory);
       }
 
       setActiveWorkout(null);
@@ -1684,6 +1801,9 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     cloudSyncError,
     toastMessage,
     showToast,
+    extraPrefs,
+    updateExtraPrefs,
+    toggleFoodPreference,
   };
 
   return <GymContext.Provider value={value}>{children}</GymContext.Provider>;

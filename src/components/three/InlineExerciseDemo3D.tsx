@@ -279,6 +279,7 @@ interface InlineExerciseDemo3DProps {
   visualCue?: string;
   bodyweightOnly?: boolean;
   showControlsBelow?: boolean;
+  animateOnIdle?: boolean;
   heightClass?: string;
 }
 
@@ -290,19 +291,19 @@ export const InlineExerciseDemo3D: React.FC<InlineExerciseDemo3DProps> = ({
   visualCue,
   bodyweightOnly = false,
   showControlsBelow = false,
+  animateOnIdle = false,
   heightClass = 'h-24 w-28 sm:h-28 sm:w-32',
 }) => {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [isVisible, setIsVisible] = useState(false);
-  const [isPlaying, setIsPlaying] = useState(() =>
-    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-      ? false
-      : true
-  );
+  const [isHovered, setIsHovered] = useState(false);
+  const prefersReducedMotion =
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const [isPlaying, setIsPlaying] = useState(() => (prefersReducedMotion ? false : showControlsBelow || animateOnIdle));
   const [fallback, setFallback] = useState(false);
 
-  const phaseOffsetRef = useRef(Math.random() * 2.5);
+  const phaseOffsetRef = useRef(0.35);
 
   useEffect(() => {
     const el = wrapperRef.current;
@@ -312,11 +313,13 @@ export const InlineExerciseDemo3D: React.FC<InlineExerciseDemo3DProps> = ({
       (entries) => {
         setIsVisible(entries.some((entry) => entry.isIntersecting));
       },
-      { rootMargin: '100px' }
+      { rootMargin: '120px' }
     );
     io.observe(el);
     return () => io.disconnect();
   }, []);
+
+  const shouldAnimate = !prefersReducedMotion && (isPlaying || isHovered);
 
   useEffect(() => {
     if (!isVisible) return;
@@ -336,21 +339,32 @@ export const InlineExerciseDemo3D: React.FC<InlineExerciseDemo3DProps> = ({
       theme,
       showMistake: false,
       bodyweightOnly,
-      isPlaying,
+      isPlaying: shouldAnimate,
       phaseOffset: phaseOffsetRef.current,
     };
 
-    renderJobFrame(engine, job, 1.1 + job.phaseOffset);
+    // Always render an immediate hero frame (~peak/mid contraction)
+    renderJobFrame(engine, job, 1.05 + job.phaseOffset);
+    if (!shouldAnimate) {
+      return;
+    }
     activeJobs.add(job);
     scheduleTick();
 
     return () => {
       activeJobs.delete(job);
     };
-  }, [isVisible, animationKey, targetMuscle, secondaryMuscles, theme, bodyweightOnly, isPlaying]);
+  }, [isVisible, animationKey, targetMuscle, secondaryMuscles, theme, bodyweightOnly, shouldAnimate]);
 
   return (
-    <div ref={wrapperRef} className="flex flex-col gap-1.5 select-none shrink-0">
+    <div
+      ref={wrapperRef}
+      className="flex flex-col gap-1.5 select-none shrink-0"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      onFocus={() => setIsHovered(true)}
+      onBlur={() => setIsHovered(false)}
+    >
       <div
         className={`relative ${heightClass} rounded-xl overflow-hidden bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/[0.06] dark:border-white/[0.08]`}
       >

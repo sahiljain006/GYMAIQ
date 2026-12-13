@@ -4,7 +4,6 @@ import { MUSCLE_METADATA } from '../../data/exercises';
 import { askAiCoachStream, requestSmartSwap } from '../../services/aiClient';
 import {
   BodyPartCategory,
-  CoachLanguage,
   CoachStructuredExercise,
   EquipmentCategory,
   Exercise,
@@ -45,10 +44,9 @@ import {
 
 const QUICK_PROMPTS = [
   'What should I train today?',
-  'I have 15 minutes at home and no equipment. Give me a leg workout.',
+  '15-min home leg workout, no equipment',
   'What should I eat after training?',
   'How can I build visible abs?',
-  'Suggest a 30-min beginner routine',
 ];
 
 interface SpeechRecognitionInstance {
@@ -171,8 +169,6 @@ export const AiCoachView: React.FC = () => {
     voiceCoachEnabled,
     setVoiceCoachEnabled,
     coachGender,
-    coachLanguage,
-    setCoachLanguage,
   } = useGym();
 
   const [input, setInput] = useState('');
@@ -267,7 +263,7 @@ export const AiCoachView: React.FC = () => {
               }
             : null,
           history: historySnapshot,
-          language: coachLanguage,
+          language: 'en',
           signal: controller.signal,
         },
         {
@@ -279,7 +275,7 @@ export const AiCoachView: React.FC = () => {
 
       if (controller.signal.aborted) return;
 
-      trackGymEvent('AI Coach Used', { language: coachLanguage });
+      trackGymEvent('AI Coach Used');
 
       const replyContent = res.safetyNote
         ? `${res.reply}\n\nSafety Note: ${res.safetyNote}`
@@ -335,7 +331,7 @@ export const AiCoachView: React.FC = () => {
     setVoiceNote(null);
     try {
       const rec = new Ctor();
-      rec.lang = coachLanguage === 'hi' ? 'hi-IN' : coachLanguage === 'ta' ? 'ta-IN' : 'en-US';
+      rec.lang = 'en-US';
       rec.interimResults = false;
       rec.maxAlternatives = 1;
       rec.onresult = (ev) => {
@@ -461,33 +457,6 @@ export const AiCoachView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div
-            role="group"
-            aria-label="AI Coach language"
-            className="flex items-center p-1 rounded-xl bg-[#151C28] dark:bg-[#0B0F17] border border-white/10"
-          >
-            {(
-              [
-                { id: 'en', label: 'EN' },
-                { id: 'hi', label: 'हिन्दी' },
-                { id: 'ta', label: 'தமிழ்' },
-              ] as Array<{ id: CoachLanguage; label: string }>
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setCoachLanguage(opt.id)}
-                className={`min-h-[36px] px-2.5 rounded-lg text-[11px] font-extrabold cursor-pointer transition-colors ${
-                  coachLanguage === opt.id
-                    ? 'bg-[#22D3EE] text-[#0B0F17]'
-                    : 'text-[#94A3B8] hover:text-[#F4F7FA]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
           <button
             type="button"
             onClick={() => {
@@ -519,32 +488,32 @@ export const AiCoachView: React.FC = () => {
         </div>
       </div>
 
-      {/* WRAPPED QUICK PROMPTS */}
-      <div className="flex flex-wrap items-center gap-2">
-        {QUICK_PROMPTS.map((q) => (
-          <button
-            key={q}
-            type="button"
-            onClick={() => handleSend(q)}
-            disabled={loading}
-            className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 hover:border-[#22D3EE] text-xs font-bold text-left cursor-pointer transition-colors disabled:opacity-50"
-          >
-            {q}
-          </button>
-        ))}
-      </div>
-
       {/* CONVERSATION FEED */}
       <div className="space-y-4 min-h-[250px]">
         {safeMessages.length === 0 && !loading ? (
-          <div className="p-6 sm:p-8 rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 text-center space-y-2.5 shadow-sm">
-            <Sparkles className="w-7 h-7 text-[#22D3EE] mx-auto" />
-            <h2 className="font-display text-2xl font-bold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
-              Ask Training, Nutrition, or Form
-            </h2>
-            <p className="text-xs sm:text-sm text-[#475569] dark:text-[#94A3B8] max-w-md mx-auto leading-relaxed">
-              Type a question or use the mic to build home/gym workouts, adjust any exercise on follow-ups, and explore 3D form cues.
-            </p>
+          <div className="p-6 sm:p-8 rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 text-center space-y-4 shadow-sm">
+            <div className="space-y-2">
+              <Sparkles className="w-7 h-7 text-[#22D3EE] mx-auto" />
+              <h2 className="font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-tight text-[#0B0F17] dark:text-[#F4F7FA]">
+                WHAT&apos;S YOUR GOAL TODAY?
+              </h2>
+              <p className="text-xs sm:text-sm text-[#475569] dark:text-[#94A3B8] max-w-md mx-auto leading-relaxed">
+                Let&apos;s build your next workout.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {QUICK_PROMPTS.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  onClick={() => handleSend(q)}
+                  disabled={loading}
+                  className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/[0.08] dark:border-white/10 hover:border-[#22D3EE] text-xs font-bold text-left cursor-pointer transition-colors disabled:opacity-50"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
           </div>
         ) : (
           safeMessages.map((msg, i) => (
@@ -836,7 +805,7 @@ export const AiCoachView: React.FC = () => {
           e.preventDefault();
           void handleSend();
         }}
-        className="sticky bottom-20 md:bottom-4 z-20 flex items-center gap-2 p-2 rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/15 dark:border-white/15 shadow-xl"
+        className="sticky bottom-24 md:bottom-4 z-20 flex items-center gap-2 p-2 rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/15 dark:border-white/15 shadow-xl"
       >
         {speechSupported && (
           <button

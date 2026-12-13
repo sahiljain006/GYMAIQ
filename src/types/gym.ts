@@ -139,6 +139,15 @@ export interface Exercise {
   homeAlternative: string;
   visualCues: [string, string, string];
   metValue: number;
+  demoType?: '3d' | 'guide';
+}
+
+export interface ExtraUserPrefs {
+  likedFoodIds: string[];
+  dislikedFoodIds: string[];
+  favoriteFoodIds: string[];
+  waterTargetMl?: number;
+  onboardingDismissed?: boolean;
 }
 
 export interface MuscleMetadata {
