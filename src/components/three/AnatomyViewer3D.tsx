@@ -35,6 +35,31 @@ function detectSoftwareWebGL(): boolean {
   }
 }
 
+function createContactShadowTexture(isDark: boolean): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.06, size / 2, size / 2, size * 0.48);
+    if (isDark) {
+      grad.addColorStop(0, 'rgba(3, 6, 12, 0.72)');
+      grad.addColorStop(0.55, 'rgba(3, 6, 12, 0.28)');
+      grad.addColorStop(1, 'rgba(3, 6, 12, 0)');
+    } else {
+      grad.addColorStop(0, 'rgba(15, 23, 42, 0.28)');
+      grad.addColorStop(0.55, 'rgba(15, 23, 42, 0.1)');
+      grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
   theme,
   selectedMuscle,
@@ -53,6 +78,8 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
   const rigRef = useRef<AthleticRig | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const floorMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
+  const shadowMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
+  const shadowTexRef = useRef<THREE.CanvasTexture | null>(null);
   const ringMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
@@ -118,7 +145,7 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = heroMode ? 1.16 : 1.1;
+    renderer.toneMappingExposure = heroMode ? 1.18 : 1.12;
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -128,7 +155,7 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
     const scene = new THREE.Scene();
     sceneRef.current = scene;
 
-    const bgHex = theme === 'dark' ? (heroMode ? 0x0c111b : 0x101722) : heroMode ? 0xe9eef6 : 0xf1f5f9;
+    const bgHex = theme === 'dark' ? 0x0b0f17 : 0xf4f7fa;
     if (!heroMode) {
       scene.background = new THREE.Color(bgHex);
       scene.fog = new THREE.FogExp2(bgHex, 0.042);
@@ -143,7 +170,7 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
     pmremGenerator.dispose();
 
     const camera = new THREE.PerspectiveCamera(heroMode ? 38 : 40, width / height, 0.1, 50);
-    camera.position.set(0, heroMode ? 1.06 : 1.08, initialView === 'back' ? -2.92 : heroMode ? 2.98 : 2.88);
+    camera.position.set(0, heroMode ? 1.06 : 1.08, initialView === 'back' ? -2.92 : heroMode ? 2.94 : 2.88);
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -164,10 +191,10 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
     controls.autoRotateSpeed = heroMode ? 0.65 : 1.15;
     controlsRef.current = controls;
 
-    const hemi = new THREE.HemisphereLight(0xf1f5ff, 0x151d2b, heroMode ? 0.98 : 0.88);
+    const hemi = new THREE.HemisphereLight(0xf4f7fa, 0x151c28, heroMode ? 1.02 : 0.9);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfff7f0, heroMode ? 2.05 : 1.75);
+    const keyLight = new THREE.DirectionalLight(0xfff7f0, heroMode ? 2.1 : 1.78);
     keyLight.position.set(2.4, 4.4, 3.3);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -182,30 +209,56 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xe11d48, heroMode ? 1.45 : 1.05);
+    const rimLight = new THREE.DirectionalLight(0xe11d48, heroMode ? 1.55 : 1.1);
     rimLight.position.set(-2.3, 2.4, -2.5);
     scene.add(rimLight);
 
-    const fillLight = new THREE.DirectionalLight(0x38bdf8, heroMode ? 0.55 : 0.32);
+    const fillLight = new THREE.DirectionalLight(0x22d3ee, heroMode ? 0.62 : 0.36);
     fillLight.position.set(2.6, 1.8, -2.0);
     scene.add(fillLight);
 
-    const floorGeo = new THREE.CircleGeometry(heroMode ? 1.35 : 1.5, 48);
-    const floorMat = new THREE.MeshStandardMaterial({
-      color: theme === 'dark' ? (heroMode ? 0x151d2b : 0x1b2736) : 0xdde5ef,
-      roughness: heroMode ? 0.28 : 0.68,
-      metalness: heroMode ? 0.45 : 0.14,
-    });
-    floorMatRef.current = floorMat;
-    const floor = new THREE.Mesh(floorGeo, floorMat);
-    floor.rotation.x = -Math.PI / 2;
-    floor.receiveShadow = true;
-    scene.add(floor);
+    let floorGeo: THREE.BufferGeometry | null = null;
+    let floorMat: THREE.MeshStandardMaterial | null = null;
+    let shadowGeo: THREE.BufferGeometry | null = null;
+    let shadowMat: THREE.MeshBasicMaterial | null = null;
+    let shadowTex: THREE.CanvasTexture | null = null;
 
-    const ringGeo = new THREE.RingGeometry(heroMode ? 0.68 : 0.7, heroMode ? 0.73 : 0.75, 64);
+    if (heroMode) {
+      // Soft transparent radial contact shadow — zero solid grey disc cluttering the hero
+      shadowTex = createContactShadowTexture(theme === 'dark');
+      shadowTexRef.current = shadowTex;
+      shadowGeo = new THREE.PlaneGeometry(1.5, 1.5);
+      shadowMat = new THREE.MeshBasicMaterial({
+        map: shadowTex,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.95,
+      });
+      shadowMatRef.current = shadowMat;
+      const contactShadow = new THREE.Mesh(shadowGeo, shadowMat);
+      contactShadow.rotation.x = -Math.PI / 2;
+      contactShadow.position.y = 0.002;
+      scene.add(contactShadow);
+    } else {
+      floorGeo = new THREE.CircleGeometry(1.5, 48);
+      floorMat = new THREE.MeshStandardMaterial({
+        color: theme === 'dark' ? 0x151c28 : 0xe2e8f0,
+        roughness: 0.68,
+        metalness: 0.14,
+      });
+      floorMatRef.current = floorMat;
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      scene.add(floor);
+    }
+
+    const ringGeo = new THREE.RingGeometry(heroMode ? 0.54 : 0.7, heroMode ? 0.568 : 0.75, 64);
     const ringMat = new THREE.MeshBasicMaterial({
-      color: highlightLime ? 0xc6f432 : 0xe11d48,
+      color: highlightLime && selectedMuscle ? 0xc6f432 : 0xe11d48,
       side: THREE.DoubleSide,
+      transparent: true,
+      opacity: heroMode ? 0.78 : 0.9,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
@@ -377,8 +430,11 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       controls.dispose();
       rig.dispose();
-      floorGeo.dispose();
-      floorMat.dispose();
+      floorGeo?.dispose();
+      floorMat?.dispose();
+      shadowGeo?.dispose();
+      shadowMat?.dispose();
+      shadowTex?.dispose();
       ringGeo.dispose();
       ringMat.dispose();
       envTexture.dispose();
@@ -390,18 +446,26 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
     const scene = sceneRef.current;
     const rig = rigRef.current;
     const floorMat = floorMatRef.current;
+    const shadowMat = shadowMatRef.current;
     if (!scene || !rig) return;
     if (!heroModeRef.current) {
-      const bgHex = theme === 'dark' ? 0x101722 : 0xf1f5f9;
+      const bgHex = theme === 'dark' ? 0x0b0f17 : 0xf4f7fa;
       scene.background = new THREE.Color(bgHex);
       scene.fog = new THREE.FogExp2(bgHex, 0.042);
     } else {
       scene.background = null;
       scene.fog = null;
+      if (shadowMat) {
+        const nextTex = createContactShadowTexture(theme === 'dark');
+        shadowTexRef.current?.dispose();
+        shadowTexRef.current = nextTex;
+        shadowMat.map = nextTex;
+        shadowMat.needsUpdate = true;
+      }
     }
-    if (floorMat) floorMat.color.setHex(theme === 'dark' ? (heroModeRef.current ? 0x151d2b : 0x1b2736) : 0xdde5ef);
-    rig.materials.baseBody.color.setHex(theme === 'dark' ? 0x414d63 : 0xd0d9e6);
-    rig.materials.muscleDefault.color.setHex(theme === 'dark' ? 0x52607a : 0x9aa6ba);
+    if (floorMat) floorMat.color.setHex(theme === 'dark' ? 0x151c28 : 0xe2e8f0);
+    rig.materials.baseBody.color.setHex(theme === 'dark' ? 0x45536b : 0xd3dce8);
+    rig.materials.muscleDefault.color.setHex(theme === 'dark' ? 0x566580 : 0x9aa8bd);
     rig.setHighlights(selectedMuscle, secondaryMuscles, highlightLime ? 'lime' : 'crimson');
     requestRenderRef.current?.();
   }, [theme]);
@@ -449,12 +513,12 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
     <div ref={wrapperRef} className="space-y-2">
       {/* Unblocked 3D Anatomy Canvas */}
       <div
-        className={`relative w-full ${heightClass} rounded-2xl overflow-hidden border border-black/10 dark:border-white/10 bg-[#F1F5F9] dark:bg-[#101722]`}
+        className={`relative w-full ${heightClass} rounded-2xl overflow-hidden border border-black/10 dark:border-white/10 bg-[#F4F7FA] dark:bg-[#0B0F17]`}
       >
         {webglError ? (
           <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center">
             <p className="font-display text-xl font-bold tracking-tight">3D Viewport Unavailable</p>
-            <p className="text-sm text-[#4B5B70] dark:text-[#B5C1D0] mt-1 max-w-sm">
+            <p className="text-sm text-[#475569] dark:text-[#94A3B8] mt-1 max-w-sm">
               Select a muscle below to explore exercises.
             </p>
           </div>
@@ -473,7 +537,7 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
               className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
                 viewSide === 'front'
                   ? 'bg-[#E11D48] text-white'
-                  : 'bg-[#FFFFFF] dark:bg-[#1B2736] text-[#142131] dark:text-[#F5F7FA] border border-black/10 dark:border-white/10'
+                  : 'bg-[#FFFFFF] dark:bg-[#151C28] text-[#142131] dark:text-[#F4F7FA] border border-black/10 dark:border-white/10'
               }`}
             >
               Front
@@ -484,7 +548,7 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
               className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
                 viewSide === 'back'
                   ? 'bg-[#E11D48] text-white'
-                  : 'bg-[#FFFFFF] dark:bg-[#1B2736] text-[#142131] dark:text-[#F5F7FA] border border-black/10 dark:border-white/10'
+                  : 'bg-[#FFFFFF] dark:bg-[#151C28] text-[#142131] dark:text-[#F4F7FA] border border-black/10 dark:border-white/10'
               }`}
             >
               Back
@@ -494,9 +558,9 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
           <button
             type="button"
             onClick={resetCamera}
-            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#1B2736] text-[#142131] dark:text-[#F5F7FA] border border-black/10 dark:border-white/10 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] text-[#142131] dark:text-[#F4F7FA] border border-black/10 dark:border-white/10 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5 text-[#4B5B70] dark:text-[#B5C1D0]" />
+            <RotateCcw className="w-3.5 h-3.5 text-[#475569] dark:text-[#94A3B8]" />
             <span>Reset View</span>
           </button>
         </div>

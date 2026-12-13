@@ -1,21 +1,25 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { lookupExerciseById, useGym } from '../../context/GymContext';
 import { EXERCISES } from '../../data/exercises';
 import { AnatomyViewer3D } from '../three/AnatomyViewer3D';
 import { ExercisePanelCard } from '../ExercisePanelCard';
-import { Exercise, MuscleId, MuscleRegion } from '../../types/gym';
+import { Exercise, MuscleId, MuscleRegion, WorkoutLog } from '../../types/gym';
 import {
   calculateNutritionTargets,
   computeCoachArenaInsight,
+  computeDailyChallenge,
   computeMuscleRecovery,
+  computePersonalRecordsList,
   computeStreakDays,
   computeWeeklyMomentum,
+  computeWorkoutLogVolumeKg,
   detectMissedWorkoutDay,
   generateQuickDurationWorkout,
   generateSmartDailyWorkout,
   getDailyFuelSuggestion,
   getLocalTimeGreeting,
   getTodayDateStr,
+  matchesEquipmentRequirements,
   matchesMuscleRegion,
 } from '../../utils/fitnessMath';
 import { COMPLETION_GREETING } from '../../utils/voiceFeedback';
@@ -28,12 +32,14 @@ import {
   ChevronRight,
   ChevronUp,
   Clock,
-  Dumbbell,
+  Droplets,
   Flame,
   Play,
+  Plus,
   RotateCw,
   Sparkles,
   Target,
+  Trophy,
   Utensils,
   X,
   Zap,
@@ -85,6 +91,9 @@ export const TodayView: React.FC = () => {
     setTrainSubMode,
     jumpToMuscleExercises,
     rescheduleMissedSession,
+    logNutritionEntry,
+    updateSoreness,
+    registerBackDismissHandler,
     showToast,
   } = useGym();
 
@@ -92,6 +101,21 @@ export const TodayView: React.FC = () => {
   const [musclePickerOpen, setMusclePickerOpen] = useState(false);
   const [quickMinutes, setQuickMinutes] = useState<10 | 20 | 30 | 40>(20);
   const [quickFocus, setQuickFocus] = useState<MuscleRegion | 'Full Body'>('Full Body');
+  const [selectedDayReview, setSelectedDayReview] = useState<{
+    dayLabel: string;
+    dateStr: string;
+    logs: WorkoutLog[];
+  } | null>(null);
+  const [showAllPrDetails, setShowAllPrDetails] = useState(false);
+  const musclePanelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!selectedDayReview) return;
+    return registerBackDismissHandler('arena-day-review', () => {
+      setSelectedDayReview(null);
+      return true;
+    });
+  }, [selectedDayReview, registerBackDismissHandler]);
 
   const safeWorkouts = Array.isArray(workoutHistory) ? workoutHistory : [];
   const safeNutritionLogs = Array.isArray(nutritionLogs) ? nutritionLogs : [];
@@ -109,10 +133,15 @@ export const TodayView: React.FC = () => {
 
   const muscleExercises = useMemo(() => {
     if (!selectedRegion) return [];
-    return EXERCISES.filter(
+    const regionPool = EXERCISES.filter(
       (ex) => ex.animationKey !== 'idle' && matchesMuscleRegion(ex, selectedRegion)
     );
-  }, [selectedRegion]);
+    const gearList = Array.isArray(scannedEquipment) ? scannedEquipment : [];
+    const gearFiltered = regionPool.filter((ex) =>
+      matchesEquipmentRequirements(ex, gearList, trainLocation)
+    );
+    return gearFiltered.length > 0 ? gearFiltered : regionPool;
+  }, [selectedRegion, trainLocation, scannedEquipment]);
 
   const todaysCompletedWorkouts = useMemo(
     () => safeWorkouts.filter((w) => w.dateStr === todayStr),
@@ -153,12 +182,13 @@ export const TodayView: React.FC = () => {
   const keyRecoveryHighlights = useMemo(() => {
     if (safeWorkouts.length === 0) return [];
     const priorityOrder: Record<string, number> = {
-      Recovering: 0,
-      'Recently trained': 1,
-      'Ready to train': 2,
-      'Needs attention': 3,
+      'Consider Rest': 0,
+      Recovering: 1,
+      Ready: 2,
+      'Insufficient Data': 3,
     };
     return [...recoveryEntries]
+      .filter((entry) => entry.status !== 'Insufficient Data')
       .sort((a, b) => (priorityOrder[a.status] ?? 9) - (priorityOrder[b.status] ?? 9))
       .slice(0, 6);
   }, [recoveryEntries, safeWorkouts.length]);
@@ -177,12 +207,38 @@ export const TodayView: React.FC = () => {
           (acc, item) => ({
             calories: acc.calories + (Number(item?.calories) || 0),
             proteinG: acc.proteinG + (Number(item?.proteinG) || 0),
+            carbsG: acc.carbsG + (Number(item?.carbsG) || 0),
+            fatsG: acc.fatsG + (Number(item?.fatsG) || 0),
             waterMl: acc.waterMl + (Number(item?.waterMl) || 0),
           }),
-          { calories: 0, proteinG: 0, waterMl: 0 }
+          { calories: 0, proteinG: 0, carbsG: 0, fatsG: 0, waterMl: 0 }
         ),
     [safeNutritionLogs, todayStr]
   );
+
+  const personalRecordsList = useMemo(
+    () => computePersonalRecordsList(safeWorkouts, profile.personalRecords),
+    [safeWorkouts, profile.personalRecords]
+  );
+
+  const dailyChallenge = useMemo(
+    () => computeDailyChallenge(safeWorkouts, safeNutritionLogs),
+    [safeWorkouts, safeNutritionLogs]
+  );
+
+  const recentAchievement = useMemo(() => {
+    if (streakDays >= 7) return { title: '7-Day Consistency', detail: 'Trained across 7 active days' };
+    if (safeWorkouts.length >= 10) return { title: 'Double-Digit Club', detail: `${safeWorkouts.length} sessions logged` };
+    if (personalRecordsList.length > 0) {
+      const top = personalRecordsList[0];
+      return {
+        title: `Top Lift: ${top.name}`,
+        detail: top.weightKg > 0 ? `${top.weightKg} kg × ${top.reps} reps` : `${top.reps} reps best`,
+      };
+    }
+    if (safeWorkouts.length >= 1) return { title: 'First Session Logged', detail: 'Momentum unlocked' };
+    return null;
+  }, [streakDays, safeWorkouts.length, personalRecordsList]);
 
   const coachInsight = useMemo(
     () =>
@@ -196,7 +252,6 @@ export const TodayView: React.FC = () => {
     [profile, safeWorkouts, recoveryEntries, trainedToday, activeWorkout]
   );
 
-  // Only show yesterday catch-up if user actually has logged workout history and a saved schedule
   const missedSuggestion = useMemo(() => {
     if (safeWorkouts.length === 0 || trainedToday || activeWorkout) return null;
     return detectMissedWorkoutDay(activeWorkoutPlan, safeWorkouts);
@@ -211,6 +266,9 @@ export const TodayView: React.FC = () => {
 
   const handleSelect3DMesh = (muscleId: MuscleId) => {
     setArenaSelectedMuscle(muscleId);
+    window.setTimeout(() => {
+      musclePanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 80);
   };
 
   const handleMoveMissedSession = async () => {
@@ -224,13 +282,44 @@ export const TodayView: React.FC = () => {
     );
   };
 
+  const handleQuickWater = async (ml: number) => {
+    await logNutritionEntry({
+      dateStr: todayStr,
+      mealType: 'Hydration',
+      foodName: `Water +${ml}ml`,
+      calories: 0,
+      proteinG: 0,
+      carbsG: 0,
+      fatsG: 0,
+      waterMl: ml,
+    });
+    showToast(`Logged +${ml}ml hydration`);
+  };
+
+  const handleQuickLogSuggestedMeal = async () => {
+    await logNutritionEntry({
+      dateStr: todayStr,
+      mealType: 'Lunch',
+      foodName: fuelSuggestion.mealName,
+      servingLabel: fuelSuggestion.servingLabel,
+      calories: fuelSuggestion.calories,
+      proteinG: fuelSuggestion.proteinG,
+      carbsG: fuelSuggestion.carbsG,
+      fatsG: fuelSuggestion.fatsG,
+      waterMl: 0,
+    });
+    showToast(`Logged ${fuelSuggestion.mealName} (${fuelSuggestion.proteinG}g protein)`);
+  };
+
+  const waterTargetMl = 2500;
+
   return (
     <div className="space-y-4 sm:space-y-5">
-      {/* ==================== STUDIO ARENA HERO + INTERACTIVE 3D ATHLETE ==================== */}
-      <section className="rounded-3xl bg-arena-studio border border-black/[0.08] dark:border-white/[0.08] text-[#101828] dark:text-[#F5F7FA] p-5 sm:p-7 shadow-xl overflow-hidden">
+      {/* ==================== (A) STUDIO ARENA HERO + INTERACTIVE 3D ATHLETE ==================== */}
+      <section className="rounded-3xl bg-arena-studio border border-black/[0.08] dark:border-white/[0.08] text-[#101828] dark:text-[#F4F7FA] p-5 sm:p-7 shadow-xl overflow-hidden">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-center">
           {/* Left Studio Copy */}
-          <div className="lg:col-span-6 space-y-3 sm:space-y-4">
+          <div className="lg:col-span-6 space-y-3.5 sm:space-y-4">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#E11D48]">
                 <span>GYMAIQ ARENA</span>
@@ -247,14 +336,11 @@ export const TodayView: React.FC = () => {
             </div>
 
             <p className="text-sm sm:text-[15px] text-[#475569] dark:text-[#94A3B8] max-w-lg leading-relaxed">
-              Your AI-powered gym partner. Discover exercises, master your form and build workouts around you.
+              Your AI-powered fitness companion. Explore exercises in 3D, train with personalised AI coaching and track your progress — all built around you.
             </p>
 
-            <p className="text-xs font-medium text-[#475569] dark:text-[#94A3B8]">
-              {localGreeting.line}
-            </p>
-
-            <div className="pt-1 flex flex-wrap items-center gap-2.5">
+            {/* Single Primary CTA ONLY */}
+            <div className="pt-1">
               {activeWorkout ? (
                 <button
                   type="button"
@@ -262,10 +348,10 @@ export const TodayView: React.FC = () => {
                     setTrainSubMode('live');
                     setActiveSection('train');
                   }}
-                  className="min-h-[48px] px-5 py-2.5 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs sm:text-sm font-extrabold uppercase tracking-wider flex items-center gap-2 cursor-pointer shadow-lg transition-colors"
+                  className="min-h-[50px] px-6 py-3 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs sm:text-sm font-extrabold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer shadow-lg transition-colors"
                 >
                   <Play className="w-4 h-4 fill-current" />
-                  <span>Resume Workout</span>
+                  <span>RESUME WORKOUT</span>
                 </button>
               ) : (
                 <button
@@ -278,26 +364,16 @@ export const TodayView: React.FC = () => {
                       smartDailyWorkout.focusLabel
                     )
                   }
-                  className="min-h-[48px] px-5 py-2.5 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs sm:text-sm font-extrabold uppercase tracking-wider flex items-center gap-2 cursor-pointer shadow-lg transition-colors"
+                  className="min-h-[50px] px-6 py-3 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs sm:text-sm font-extrabold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer shadow-lg transition-colors"
                 >
                   <Play className="w-4 h-4 fill-current" />
-                  <span>Start Today&apos;s Session</span>
+                  <span>START TRAINING</span>
                 </button>
               )}
-
-              <button
-                type="button"
-                onClick={() => setMusclePickerOpen((v) => !v)}
-                aria-expanded={musclePickerOpen}
-                className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-black/[0.05] dark:bg-[#1D2738] hover:bg-black/10 dark:hover:bg-white/15 border border-black/[0.08] dark:border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
-              >
-                <span>{selectedRegion ? `Muscle: ${selectedRegion}` : 'Pick a muscle'}</span>
-                {musclePickerOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-              </button>
             </div>
           </div>
 
-          {/* Right: Open Studio 3D Interactive Athlete (Zero Clutter) */}
+          {/* Right: Clean Interactive 3D Athlete (Zero Floating Button Clutter) */}
           <div className="lg:col-span-6 flex flex-col items-center">
             <div className="w-full h-[320px] sm:h-[380px] lg:h-[400px]">
               <AnatomyViewer3D
@@ -313,18 +389,28 @@ export const TodayView: React.FC = () => {
             </div>
 
             <div className="mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-[#475569] dark:text-[#94A3B8]">
-              <span className="font-semibold">Tap a muscle to start training.</span>
+              <span className="font-semibold text-[#C6F432] dark:text-[#C6F432] bg-[#0B0F17] px-2 py-0.5 rounded-md">
+                Tap a muscle to train.
+              </span>
               {!hasDragged3D && (
-                <span className="inline-flex items-center gap-1 text-[11px] opacity-80">
+                <span className="inline-flex items-center gap-1 text-[11px] opacity-85">
                   <RotateCw className="w-3 h-3" />
                   <span>Drag to rotate 360°</span>
                 </span>
               )}
+              <button
+                type="button"
+                onClick={() => setMusclePickerOpen((v) => !v)}
+                aria-expanded={musclePickerOpen}
+                className="text-[11px] font-bold underline decoration-dotted underline-offset-4 hover:text-[#E11D48] cursor-pointer"
+              >
+                {musclePickerOpen ? 'Hide muscle list' : 'Muscle list'}
+              </button>
             </div>
           </div>
         </div>
 
-        {/* Accessible Non-Cluttered Muscle Disclosure */}
+        {/* Accessible Muscle Disclosure (Shown Only When Expanded) */}
         {musclePickerOpen && (
           <div className="mt-4 pt-4 border-t border-black/[0.08] dark:border-white/[0.08] flex flex-wrap gap-1.5">
             {ARENA_MUSCLE_REGIONS.map((item) => {
@@ -334,13 +420,13 @@ export const TodayView: React.FC = () => {
                   key={item.region}
                   type="button"
                   onClick={() => {
-                    setArenaSelectedMuscle(item.muscleId);
+                    handleSelect3DMesh(item.muscleId);
                     setMusclePickerOpen(false);
                   }}
-                  className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
+                  className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
                     active
-                      ? 'bg-[#C6F432] text-[#101828]'
-                      : 'bg-white/75 dark:bg-[#151D2B] text-[#101828] dark:text-[#F5F7FA] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#E11D48]/60'
+                      ? 'bg-[#C6F432] text-[#0B0F17]'
+                      : 'bg-white/75 dark:bg-[#151C28] text-[#101828] dark:text-[#F4F7FA] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#E11D48]/60'
                   }`}
                 >
                   {item.region}
@@ -350,33 +436,55 @@ export const TodayView: React.FC = () => {
           </div>
         )}
 
-        {/* Selected Muscle Action & Exercise Preview Directly Below Studio Hero */}
+        {/* Selected Muscle Action & Exercise Preview */}
         {selectedRegion && arenaSelectedMuscle && (
-          <div className="mt-5 pt-4 border-t border-black/[0.08] dark:border-white/[0.08] space-y-3">
+          <div
+            ref={musclePanelRef}
+            className="mt-5 pt-4 border-t border-black/[0.08] dark:border-white/[0.08] space-y-3"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#E11D48]">
-                  Muscle Selected
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#0B0F17] bg-[#C6F432] px-2.5 py-0.5 rounded-md">
+                  <span>{selectedRegion} Selected</span>
+                  <span>·</span>
+                  <span>{trainLocation} Mode</span>
                 </div>
-                <h2 className="font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-tight">
+                <h2 className="font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-tight mt-1">
                   {selectedRegion} Exercises ({muscleExercises.length})
                 </h2>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                {muscleExercises.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      startQuickWorkout(
+                        muscleExercises.slice(0, 4),
+                        `${selectedRegion} Focus (${trainLocation})`,
+                        trainLocation,
+                        selectedRegion
+                      )
+                    }
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#C6F432] hover:bg-[#b5e422] text-[#0B0F17] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>Start {selectedRegion}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => jumpToMuscleExercises(selectedRegion, arenaSelectedMuscle)}
                   className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold flex items-center gap-1 cursor-pointer"
                 >
-                  <span>Open in Train ({trainLocation})</span>
+                  <span>View All</span>
                   <ChevronRight className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setArenaSelectedMuscle(null)}
                   aria-label="Clear selected muscle"
-                  className="min-h-[44px] min-w-[44px] rounded-xl bg-white/80 dark:bg-[#151D2B] border border-black/10 dark:border-white/10 flex items-center justify-center cursor-pointer"
+                  className="min-h-[44px] min-w-[44px] rounded-xl bg-white/80 dark:bg-[#151C28] border border-black/10 dark:border-white/10 flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -384,7 +492,7 @@ export const TodayView: React.FC = () => {
             </div>
 
             <div className="space-y-2.5 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
-              {muscleExercises.slice(0, 4).map((ex) => (
+              {muscleExercises.slice(0, 4).map((ex: Exercise) => (
                 <ExercisePanelCard
                   key={`arena-${selectedRegion}-${ex.id}`}
                   exercise={ex}
@@ -393,22 +501,11 @@ export const TodayView: React.FC = () => {
                 />
               ))}
             </div>
-
-            {muscleExercises.length > 4 && (
-              <button
-                type="button"
-                onClick={() => jumpToMuscleExercises(selectedRegion, arenaSelectedMuscle)}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-white/80 dark:bg-[#151D2B] border border-black/10 dark:border-white/10 text-xs font-extrabold text-[#E11D48] flex items-center gap-1.5 cursor-pointer"
-              >
-                <span>View all {muscleExercises.length} {selectedRegion} exercises in Train</span>
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            )}
           </div>
         )}
       </section>
 
-      {/* ==================== (A) QUICK AI ACTIONS ==================== */}
+      {/* ==================== (B) QUICK ACTIONS ==================== */}
       <section aria-label="Quick AI Actions" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <button
           type="button"
@@ -416,14 +513,14 @@ export const TodayView: React.FC = () => {
             setTrainSubMode('scanner');
             setActiveSection('train');
           }}
-          className="min-h-[68px] p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] hover:border-[#22D3EE]/65 border border-black/[0.08] dark:border-white/[0.08] text-left flex items-center justify-between gap-3 cursor-pointer transition-colors shadow-sm"
+          className="min-h-[68px] p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] hover:border-[#22D3EE]/65 border border-black/[0.08] dark:border-white/[0.08] text-left flex items-center justify-between gap-3 cursor-pointer transition-colors shadow-sm"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-11 h-11 rounded-xl bg-[#22D3EE]/12 border border-[#22D3EE]/30 flex items-center justify-center shrink-0">
               <Camera className="w-5 h-5 text-[#22D3EE]" />
             </div>
             <div className="min-w-0">
-              <div className="font-display text-lg font-extrabold uppercase tracking-tight text-[#101828] dark:text-[#F5F7FA]">
+              <div className="font-display text-lg font-extrabold uppercase tracking-tight text-[#101828] dark:text-[#F4F7FA]">
                 Scan Equipment
               </div>
               <div className="text-xs text-[#475569] dark:text-[#94A3B8] truncate">
@@ -437,34 +534,34 @@ export const TodayView: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveSection('coach')}
-          className="min-h-[68px] p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] hover:border-[#22D3EE]/65 border border-black/[0.08] dark:border-white/[0.08] text-left flex items-center justify-between gap-3 cursor-pointer transition-colors shadow-sm"
+          className="min-h-[68px] p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] hover:border-[#A78BFA]/65 border border-black/[0.08] dark:border-white/[0.08] text-left flex items-center justify-between gap-3 cursor-pointer transition-colors shadow-sm"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-xl bg-[#22D3EE]/12 border border-[#22D3EE]/30 flex items-center justify-center shrink-0">
-              <Sparkles className="w-5 h-5 text-[#22D3EE]" />
+            <div className="w-11 h-11 rounded-xl bg-[#A78BFA]/12 border border-[#A78BFA]/30 flex items-center justify-center shrink-0">
+              <Sparkles className="w-5 h-5 text-[#A78BFA]" />
             </div>
             <div className="min-w-0">
-              <div className="font-display text-lg font-extrabold uppercase tracking-tight text-[#101828] dark:text-[#F5F7FA]">
+              <div className="font-display text-lg font-extrabold uppercase tracking-tight text-[#101828] dark:text-[#F4F7FA]">
                 Ask AI Coach
               </div>
               <div className="text-xs text-[#475569] dark:text-[#94A3B8] truncate">
-                Personalized workouts, swaps &amp; Indian fuel advice
+                Personalised workouts, swaps &amp; nutrition help
               </div>
             </div>
           </div>
-          <ChevronRight className="w-4 h-4 text-[#22D3EE] shrink-0" />
+          <ChevronRight className="w-4 h-4 text-[#A78BFA] shrink-0" />
         </button>
       </section>
 
-      {/* ==================== (B) YOUR NEXT WORKOUT ==================== */}
-      <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3 shadow-sm">
+      {/* ==================== (C) TODAY'S WORKOUT ==================== */}
+      <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3 shadow-sm">
         {activeWorkout ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1 min-w-0">
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#C6F432] bg-[#101828] inline-block px-2 py-0.5 rounded-md">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#0B0F17] bg-[#C6F432] inline-block px-2 py-0.5 rounded-md">
                 Active Session In Progress
               </div>
-              <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F5F7FA] truncate">
+              <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F4F7FA] truncate">
                 {activeWorkout.title}
               </h2>
               <p className="text-xs text-[#475569] dark:text-[#94A3B8] font-mono-tabular">
@@ -487,22 +584,22 @@ export const TodayView: React.FC = () => {
         ) : trainedToday ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1 min-w-0">
-              <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#10D98A]">
+              <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#C6F432]">
                 <Award className="w-4 h-4" />
                 <span>Completed Today</span>
               </div>
-              <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F5F7FA]">
+              <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F4F7FA]">
                 {COMPLETION_GREETING}
               </h2>
               <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
                 Logged {todaysCompletedWorkouts[0].title} ({todaysCompletedWorkouts[0].durationMinutes} min ·{' '}
-                {todaysCompletedWorkouts[0].totalSets} sets). Prioritize protein and hydration now.
+                {todaysCompletedWorkouts[0].totalSets} sets). Prioritise protein and hydration now.
               </p>
             </div>
             <button
               type="button"
               onClick={() => setActiveSection('progress')}
-              className="w-full sm:w-auto min-h-[44px] px-4 py-2 rounded-2xl bg-[#F1F5F9] dark:bg-[#1D2738] text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full sm:w-auto min-h-[44px] px-4 py-2 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <span>View Today&apos;s Log</span>
               <ChevronRight className="w-4 h-4" />
@@ -513,15 +610,15 @@ export const TodayView: React.FC = () => {
             <div className="space-y-1 min-w-0">
               <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#E11D48] flex items-center gap-1.5">
                 <Target className="w-3.5 h-3.5" />
-                <span>Your Next Workout · {profile.trainingLocation === 'Home' ? 'Home' : 'Gym'}</span>
+                <span>Today&apos;s Workout · {profile.trainingLocation === 'Home' ? 'Home' : 'Gym'}</span>
               </div>
-              <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F5F7FA]">
+              <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F4F7FA]">
                 {smartDailyWorkout.title}
               </h2>
               <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
                 {smartDailyWorkout.focusLabel} ·{' '}
                 <span className="font-mono-tabular">
-                  ~{smartDailyWorkout.estimatedMinutes} min · {smartDailyWorkout.exercises.length} moves · ~
+                  ~{smartDailyWorkout.estimatedMinutes} min · {smartDailyWorkout.exercises.length} moves · Est. ~
                   {smartDailyWorkout.estimatedCalories} kcal
                 </span>
               </p>
@@ -548,7 +645,7 @@ export const TodayView: React.FC = () => {
           <div className="pt-3 mt-1 border-t border-black/[0.06] dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="text-[#475569] dark:text-[#94A3B8]">
               Optional catch-up: move {missedSuggestion.missedDay.dayLabel}&apos;s{' '}
-              <strong className="text-[#101828] dark:text-[#F5F7FA]">{missedSuggestion.missedDay.focus}</strong> to{' '}
+              <strong className="text-[#101828] dark:text-[#F4F7FA]">{missedSuggestion.missedDay.focus}</strong> to{' '}
               {missedSuggestion.suggestedTargetDay.dayLabel}?
             </span>
             <div className="flex flex-wrap gap-2">
@@ -574,7 +671,7 @@ export const TodayView: React.FC = () => {
               <button
                 type="button"
                 onClick={handleMoveMissedSession}
-                className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#F1F5F9] dark:bg-[#1D2738] font-bold cursor-pointer"
+                className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] font-bold cursor-pointer"
               >
                 Shift to {missedSuggestion.suggestedTargetDay.dayLabel}
               </button>
@@ -583,15 +680,15 @@ export const TodayView: React.FC = () => {
         )}
       </section>
 
-      {/* ==================== (C) QUICK TRAIN (10 | 20 | 30 | 40 MIN) ==================== */}
-      <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 shadow-sm">
+      {/* ==================== (D) QUICK TRAIN (10 | 20 | 30 | 40 MIN) ==================== */}
+      <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#FF8A34] flex items-center gap-1.5">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#FF9F43] flex items-center gap-1.5">
               <Zap className="w-3.5 h-3.5" />
               <span>Quick Train · {trainLocation} Mode</span>
             </div>
-            <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F5F7FA]">
+            <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F4F7FA]">
               Fit a Session Into Any Schedule
             </h2>
           </div>
@@ -618,7 +715,7 @@ export const TodayView: React.FC = () => {
               className={`min-h-[44px] rounded-xl font-mono-tabular text-xs sm:text-sm font-extrabold cursor-pointer transition-colors ${
                 quickMinutes === min
                   ? 'bg-[#E11D48] text-white'
-                  : 'bg-[#F1F5F9] dark:bg-[#0C111B] text-[#475569] dark:text-[#94A3B8] hover:text-[#101828] dark:hover:text-[#F5F7FA]'
+                  : 'bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#475569] dark:text-[#94A3B8] hover:text-[#101828] dark:hover:text-[#F4F7FA]'
               }`}
             >
               {min} MIN
@@ -634,8 +731,8 @@ export const TodayView: React.FC = () => {
               onClick={() => setQuickFocus(focus)}
               className={`min-h-[38px] px-3 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
                 quickFocus === focus
-                  ? 'bg-[#101828] dark:bg-[#F5F7FA] text-white dark:text-[#101828]'
-                  : 'bg-[#F1F5F9] dark:bg-[#0C111B] text-[#475569] dark:text-[#94A3B8]'
+                  ? 'bg-[#C6F432] text-[#0B0F17]'
+                  : 'bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#475569] dark:text-[#94A3B8]'
               }`}
             >
               {focus}
@@ -643,13 +740,13 @@ export const TodayView: React.FC = () => {
           ))}
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-[#F1F5F9] dark:bg-[#0C111B] flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-0.5 min-w-0">
-            <div className="text-sm font-extrabold text-[#101828] dark:text-[#F5F7FA]">
+        <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5 min-w-0 flex-1">
+            <div className="text-sm font-extrabold text-[#101828] dark:text-[#F4F7FA]">
               {quickTrainPreview.title}
             </div>
             <div className="text-xs text-[#475569] dark:text-[#94A3B8] font-mono-tabular">
-              ~{quickTrainPreview.estimatedMinutes} min · {quickTrainPreview.exercises.length} exercises · ~
+              ~{quickTrainPreview.estimatedMinutes} min · {quickTrainPreview.exercises.length} exercises · Est. ~
               {quickTrainPreview.estimatedCalories} kcal
             </div>
             <div className="text-xs text-[#475569] dark:text-[#94A3B8] truncate">
@@ -675,17 +772,17 @@ export const TodayView: React.FC = () => {
         </div>
       </section>
 
-      {/* ==================== (D) WEEKLY MOMENTUM + (E) MUSCLE RECOVERY ==================== */}
+      {/* ==================== (E) INTERACTIVE WEEKLY MOMENTUM + (F) MUSCLE RECOVERY ==================== */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* (D) Weekly Momentum */}
-        <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 shadow-sm">
+        {/* (E) Interactive Weekly Momentum */}
+        <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 shadow-sm">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#10D98A] flex items-center gap-1.5">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#C6F432] flex items-center gap-1.5">
                 <Flame className="w-3.5 h-3.5" />
                 <span>Weekly Momentum</span>
               </div>
-              <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F5F7FA]">
+              <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F4F7FA]">
                 {weeklyMomentum.completedCount}/{weeklyMomentum.targetCount} Workouts This Week
               </h2>
             </div>
@@ -693,7 +790,7 @@ export const TodayView: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveSection('progress')}
-              className="min-h-[44px] px-3 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] text-xs font-bold text-[#E11D48] flex items-center gap-1 cursor-pointer"
+              className="min-h-[44px] px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold text-[#E11D48] flex items-center gap-1 cursor-pointer"
             >
               <span>Progress</span>
               <ChevronRight className="w-4 h-4" />
@@ -704,21 +801,36 @@ export const TodayView: React.FC = () => {
             {weeklyMomentum.days.map((day) => {
               const isCompleted = day.status === 'completed';
               const isTodayPending = day.status === 'today-pending';
+              const dayLogs = safeWorkouts.filter((w) => w.dateStr === day.dateStr);
+              const clickable = dayLogs.length > 0;
               return (
-                <div
+                <button
                   key={day.dateStr}
-                  className={`p-2 rounded-xl text-center border ${
+                  type="button"
+                  disabled={!clickable}
+                  onClick={() =>
+                    clickable &&
+                    setSelectedDayReview({
+                      dayLabel: day.dayLabel,
+                      dateStr: day.dateStr,
+                      logs: dayLogs,
+                    })
+                  }
+                  title={clickable ? `Review ${day.dayLabel} workout` : undefined}
+                  className={`p-2 rounded-xl text-center border transition-colors ${
+                    clickable ? 'cursor-pointer hover:border-[#C6F432]' : 'cursor-default'
+                  } ${
                     isCompleted
-                      ? 'bg-[#10D98A]/15 border-[#10D98A]/45 text-[#101828] dark:text-[#F5F7FA]'
+                      ? 'bg-[#C6F432]/15 border-[#C6F432]/55 text-[#101828] dark:text-[#F4F7FA]'
                       : isTodayPending
-                        ? 'bg-[#E11D48]/12 border-[#E11D48]/45 text-[#101828] dark:text-[#F5F7FA]'
-                        : 'bg-[#F1F5F9] dark:bg-[#0C111B] border-black/[0.05] dark:border-white/[0.06] text-[#475569] dark:text-[#94A3B8]'
+                        ? 'bg-[#E11D48]/12 border-[#E11D48]/45 text-[#101828] dark:text-[#F4F7FA]'
+                        : 'bg-[#F4F7FA] dark:bg-[#0B0F17] border-black/[0.05] dark:border-white/[0.06] text-[#475569] dark:text-[#94A3B8]'
                   }`}
                 >
                   <div className="text-[10px] font-bold uppercase">{day.dayLabel}</div>
                   <div className="mt-1 flex items-center justify-center h-5">
                     {isCompleted ? (
-                      <Check className="w-4 h-4 text-[#10D98A]" />
+                      <Check className="w-4 h-4 text-[#C6F432]" />
                     ) : isTodayPending ? (
                       <span className="text-[10px] font-extrabold text-[#E11D48]">TODAY</span>
                     ) : day.status === 'rest' ? (
@@ -727,44 +839,51 @@ export const TodayView: React.FC = () => {
                       <span className="text-[10px] opacity-40">–</span>
                     )}
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="p-2.5 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] flex items-center justify-between">
+            <div className="p-2.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between">
               <span className="text-[#475569] dark:text-[#94A3B8]">Minutes</span>
               <span className="font-mono-tabular font-extrabold">{weeklyMomentum.totalMinutes} min</span>
             </div>
-            <div className="p-2.5 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] flex items-center justify-between">
+            <div className="p-2.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between">
               <span className="text-[#475569] dark:text-[#94A3B8]">Streak</span>
-              <span className="font-mono-tabular font-extrabold text-[#FF8A34]">
+              <span className="font-mono-tabular font-extrabold text-[#FF9F43]">
                 {streakDays} {streakDays === 1 ? 'day' : 'days'}
               </span>
             </div>
           </div>
+          {weeklyMomentum.completedCount > 0 && (
+            <p className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
+              Tap any completed day above to review your logged exercises.
+            </p>
+          )}
         </section>
 
-        {/* (E) Muscle Recovery */}
-        <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 shadow-sm">
-          <div>
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#8B5CF6] flex items-center gap-1.5">
-              <Activity className="w-3.5 h-3.5" />
-              <span>Muscle Recovery</span>
+        {/* (F) Muscle Recovery */}
+        <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 shadow-sm">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#A78BFA] flex items-center gap-1.5">
+                <Activity className="w-3.5 h-3.5" />
+                <span>Muscle Recovery</span>
+              </div>
+              <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F4F7FA]">
+                Readiness Estimate
+              </h2>
+              <p className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
+                Estimated from your workout history &amp; soreness
+              </p>
             </div>
-            <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F5F7FA]">
-              Readiness Overview
-            </h2>
-            <p className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
-              Based on logged workouts and soreness
-            </p>
           </div>
 
           {keyRecoveryHighlights.length === 0 ? (
-            <div className="p-4 rounded-2xl bg-[#F1F5F9] dark:bg-[#0C111B] space-y-2.5">
+            <div className="p-4 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] space-y-2.5">
               <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
-                No workouts logged yet. Complete your first session to see which muscle groups are recovering and which are ready to push.
+                Insufficient data yet. Log your first session to estimate muscle readiness, recovery windows, and suggested focus.
               </p>
               <button
                 type="button"
@@ -781,28 +900,42 @@ export const TodayView: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {keyRecoveryHighlights.map((entry) => {
                 const statusColor =
-                  entry.status === 'Recovering'
-                    ? 'text-[#FF8A34]'
-                    : entry.status === 'Recently trained'
-                      ? 'text-[#22D3EE]'
-                      : 'text-[#10D98A]';
+                  entry.status === 'Consider Rest'
+                    ? 'text-[#E11D48]'
+                    : entry.status === 'Recovering'
+                      ? 'text-[#FF9F43]'
+                      : 'text-[#C6F432]';
+                const currentSore = profile.sorenessMap?.[entry.muscleId] || 0;
                 return (
-                  <button
+                  <div
                     key={entry.muscleId}
-                    type="button"
-                    onClick={() => jumpToMuscleExercises(muscleIdToRegion(entry.muscleId), entry.muscleId)}
-                    className="min-h-[48px] p-2.5 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] border border-transparent hover:border-[#E11D48]/50 text-left flex items-center justify-between gap-2 cursor-pointer"
+                    className="p-2.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/5 dark:border-white/10 flex items-center justify-between gap-2"
                   >
-                    <div className="min-w-0">
-                      <div className="text-xs font-extrabold truncate text-[#101828] dark:text-[#F5F7FA]">
+                    <button
+                      type="button"
+                      onClick={() => jumpToMuscleExercises(muscleIdToRegion(entry.muscleId), entry.muscleId)}
+                      className="min-w-0 text-left cursor-pointer flex-1"
+                    >
+                      <div className="text-xs font-extrabold truncate text-[#101828] dark:text-[#F4F7FA] hover:text-[#E11D48]">
                         {entry.name.split('(')[0].trim()}
                       </div>
                       <div className={`text-[11px] font-bold ${statusColor}`}>{entry.status}</div>
+                    </button>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => updateSoreness(entry.muscleId, (currentSore + 1) % 3)}
+                        title="Toggle soreness (Fresh / Mild / Sore)"
+                        className="px-2 py-1 rounded-lg bg-white dark:bg-[#151C28] border border-black/10 dark:border-white/10 text-[10px] font-bold cursor-pointer text-[#475569] dark:text-[#94A3B8]"
+                      >
+                        {currentSore === 0 ? 'Fresh' : currentSore === 1 ? 'Mild' : 'Sore'}
+                      </button>
+                      <span className="font-mono-tabular text-xs font-extrabold text-[#475569] dark:text-[#94A3B8]">
+                        {entry.readinessPct}%
+                      </span>
                     </div>
-                    <span className="font-mono-tabular text-xs font-extrabold text-[#475569] dark:text-[#94A3B8] shrink-0">
-                      {entry.readinessPct}%
-                    </span>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -810,93 +943,128 @@ export const TodayView: React.FC = () => {
         </section>
       </div>
 
-      {/* ==================== (F) TODAY'S FUEL ==================== */}
-      <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 shadow-sm">
+      {/* ==================== (G) TODAY'S FUEL & HYDRATION ==================== */}
+      <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#E11D48] flex items-center gap-1.5">
               <Utensils className="w-3.5 h-3.5" />
               <span>Today&apos;s Fuel · Daily Estimate</span>
             </div>
-            <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F5F7FA]">
-              Protein, Calories &amp; Indian Meal Swap
+            <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F4F7FA]">
+              Macros, Hydration &amp; Meal Swap
             </h2>
           </div>
 
-          {!fuelSuggestion.hasMacroTargets ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => handleQuickWater(250)}
+              className="min-h-[40px] px-3 rounded-xl bg-[#22D3EE]/12 border border-[#22D3EE]/35 text-[#0e7490] dark:text-[#22D3EE] text-xs font-bold flex items-center gap-1 cursor-pointer"
+            >
+              <Droplets className="w-3.5 h-3.5" />
+              <span>+250ml</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleQuickWater(500)}
+              className="min-h-[40px] px-3 rounded-xl bg-[#22D3EE]/12 border border-[#22D3EE]/35 text-[#0e7490] dark:text-[#22D3EE] text-xs font-bold flex items-center gap-1 cursor-pointer"
+            >
+              <Droplets className="w-3.5 h-3.5" />
+              <span>+500ml</span>
+            </button>
             <button
               type="button"
               onClick={() => setActiveSection('profile')}
-              className="min-h-[44px] text-xs font-bold text-[#E11D48] hover:underline cursor-pointer"
+              className="min-h-[40px] px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold cursor-pointer"
             >
-              Add height, weight &amp; age in Profile →
+              {fuelSuggestion.hasMacroTargets ? 'Full Food Log →' : 'Set Body Stats →'}
             </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setActiveSection('profile')}
-              className="min-h-[44px] px-3 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] text-xs font-bold cursor-pointer"
-            >
-              Log Food in Profile →
-            </button>
-          )}
+          </div>
         </div>
 
-        {/* Logged vs Estimated Target Progress Bars */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div className="p-3 rounded-2xl bg-[#F1F5F9] dark:bg-[#0C111B] space-y-1.5">
-            <div className="flex items-center justify-between font-bold">
-              <span className="text-[#475569] dark:text-[#94A3B8]">Calories (Logged / Est. Target)</span>
-              <span className="font-mono-tabular">
-                {Math.round(todayFuelTotals.calories)} / {estimatedTargets.calories} kcal
-              </span>
+        {/* Calories, Protein, Carbs, Fats, Hydration */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
+          {[
+            {
+              label: 'Calories',
+              value: `${Math.round(todayFuelTotals.calories)} / ${estimatedTargets.calories} kcal`,
+              pct: (todayFuelTotals.calories / Math.max(1, estimatedTargets.calories)) * 100,
+              barClass: 'bg-[#E11D48]',
+              textClass: 'text-[#E11D48]',
+            },
+            {
+              label: 'Protein',
+              value: `${Math.round(todayFuelTotals.proteinG)} / ${estimatedTargets.proteinG}g`,
+              pct: (todayFuelTotals.proteinG / Math.max(1, estimatedTargets.proteinG)) * 100,
+              barClass: 'bg-[#C6F432]',
+              textClass: 'text-[#C6F432]',
+            },
+            {
+              label: 'Carbs',
+              value: `${Math.round(todayFuelTotals.carbsG)} / ${estimatedTargets.carbsG}g`,
+              pct: (todayFuelTotals.carbsG / Math.max(1, estimatedTargets.carbsG)) * 100,
+              barClass: 'bg-[#FF9F43]',
+              textClass: 'text-[#FF9F43]',
+            },
+            {
+              label: 'Fats',
+              value: `${Math.round(todayFuelTotals.fatsG)} / ${estimatedTargets.fatsG}g`,
+              pct: (todayFuelTotals.fatsG / Math.max(1, estimatedTargets.fatsG)) * 100,
+              barClass: 'bg-[#A78BFA]',
+              textClass: 'text-[#A78BFA]',
+            },
+            {
+              label: 'Hydration',
+              value: `${todayFuelTotals.waterMl} / ${waterTargetMl} ml`,
+              pct: (todayFuelTotals.waterMl / waterTargetMl) * 100,
+              barClass: 'bg-[#22D3EE]',
+              textClass: 'text-[#22D3EE]',
+            },
+          ].map((macro) => (
+            <div key={macro.label} className="p-3 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] space-y-1.5">
+              <div className="flex items-center justify-between font-bold gap-1">
+                <span className="text-[#475569] dark:text-[#94A3B8]">{macro.label}</span>
+                <span className={`font-mono-tabular ${macro.textClass}`}>{macro.value}</span>
+              </div>
+              <div className="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                <div
+                  className={`h-full ${macro.barClass} rounded-full transition-all`}
+                  style={{ width: `${Math.min(100, Math.round(macro.pct))}%` }}
+                />
+              </div>
             </div>
-            <div className="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-              <div
-                className="h-full bg-[#E11D48] rounded-full transition-all"
-                style={{
-                  width: `${Math.min(100, Math.round((todayFuelTotals.calories / Math.max(1, estimatedTargets.calories)) * 100))}%`,
-                }}
-              />
-            </div>
-          </div>
-
-          <div className="p-3 rounded-2xl bg-[#F1F5F9] dark:bg-[#0C111B] space-y-1.5">
-            <div className="flex items-center justify-between font-bold">
-              <span className="text-[#475569] dark:text-[#94A3B8]">Protein (Logged / Est. Target)</span>
-              <span className="font-mono-tabular text-[#10D98A]">
-                {Math.round(todayFuelTotals.proteinG)}g / {estimatedTargets.proteinG}g
-              </span>
-            </div>
-            <div className="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-              <div
-                className="h-full bg-[#10D98A] rounded-full transition-all"
-                style={{
-                  width: `${Math.min(100, Math.round((todayFuelTotals.proteinG / Math.max(1, estimatedTargets.proteinG)) * 100))}%`,
-                }}
-              />
-            </div>
-          </div>
+          ))}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-          <div className="p-3.5 rounded-2xl bg-[#F1F5F9] dark:bg-[#0C111B] space-y-1">
-            <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#10D98A]">
-              Good choice today ({profile.dietaryPreference || 'Balanced'})
+          <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#C6F432]">
+                Suggested choice ({profile.dietaryPreference || 'Balanced'})
+              </div>
+              <div className="font-bold text-sm text-[#101828] dark:text-[#F4F7FA] truncate">
+                {fuelSuggestion.mealName}
+              </div>
+              <div className="text-[#475569] dark:text-[#94A3B8]">
+                {fuelSuggestion.servingLabel} ·{' '}
+                <strong className="text-[#E11D48] font-mono-tabular">{fuelSuggestion.proteinG}g P</strong> ·{' '}
+                <span className="font-mono-tabular">{fuelSuggestion.calories} kcal</span>
+              </div>
             </div>
-            <div className="font-bold text-sm text-[#101828] dark:text-[#F5F7FA]">
-              {fuelSuggestion.mealName}
-            </div>
-            <div className="text-[#475569] dark:text-[#94A3B8]">
-              {fuelSuggestion.servingLabel} ·{' '}
-              <strong className="text-[#E11D48] font-mono-tabular">{fuelSuggestion.proteinG}g P</strong> ·{' '}
-              <span className="font-mono-tabular">{fuelSuggestion.calories} kcal</span>
-            </div>
+            <button
+              type="button"
+              onClick={handleQuickLogSuggestedMeal}
+              className="min-h-[40px] px-3 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold flex items-center gap-1 shrink-0 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Log</span>
+            </button>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-[#F1F5F9] dark:bg-[#0C111B] space-y-1">
-            <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#FF8A34]">
-              Consider limiting
+          <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] space-y-1">
+            <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#FF9F43]">
+              Smart Nutrition Swap
             </div>
             <p className="text-[#475569] dark:text-[#94A3B8] leading-relaxed">
               {fuelSuggestion.limitOrSwapTip}
@@ -905,41 +1073,217 @@ export const TodayView: React.FC = () => {
         </div>
       </section>
 
-      {/* ==================== (G) COACH'S INSIGHT (Deterministic — Zero AI Load Call) ==================== */}
-      <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-[#22D3EE]/35 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
-        <div className="space-y-1 min-w-0 flex-1">
-          <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#22D3EE] flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5" />
-            <span>Coach&apos;s Insight</span>
+      {/* ==================== (H) PERSONAL RECORDS & DAILY CHALLENGES ==================== */}
+      <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#C6F432] flex items-center gap-1.5">
+              <Trophy className="w-3.5 h-3.5" />
+              <span>Personal Records &amp; Daily Challenges</span>
+            </div>
+            <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F4F7FA]">
+              Milestones &amp; Consistency
+            </h2>
           </div>
-          <h2 className="font-display text-xl sm:text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F5F7FA]">
-            {coachInsight.headline}
-          </h2>
-          <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed max-w-2xl">
-            {coachInsight.body}
-          </p>
+
+          <button
+            type="button"
+            onClick={() => setShowAllPrDetails((v) => !v)}
+            className="min-h-[40px] px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold flex items-center gap-1 cursor-pointer"
+          >
+            <span>{showAllPrDetails ? 'Less Detail' : 'Coach Insight & PRs'}</span>
+            {showAllPrDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            if (activeWorkout) {
-              setTrainSubMode('live');
-              setActiveSection('train');
-            } else if (coachInsight.targetMuscle) {
-              jumpToMuscleExercises(muscleIdToRegion(coachInsight.targetMuscle), coachInsight.targetMuscle);
-            } else if (trainedToday) {
-              setActiveSection('progress');
-            } else {
-              setActiveSection('coach');
-            }
-          }}
-          className="w-full sm:w-auto min-h-[44px] px-4 py-2 rounded-xl bg-[#22D3EE]/15 hover:bg-[#22D3EE]/25 border border-[#22D3EE]/40 text-[#0e7490] dark:text-[#22D3EE] text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
-        >
-          <span>{coachInsight.ctaLabel}</span>
-          <ChevronRight className="w-4 h-4" />
-        </button>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          {/* Today's Challenge */}
+          <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/5 dark:border-white/10 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#22D3EE]">
+                Daily Challenge
+              </span>
+              <span className="font-mono-tabular font-bold text-[#C6F432]">
+                {dailyChallenge.completed ? 'Completed' : `${dailyChallenge.progress}/${dailyChallenge.target}`}
+              </span>
+            </div>
+            <div className="font-bold text-sm text-[#101828] dark:text-[#F4F7FA]">{dailyChallenge.title}</div>
+            <div className="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+              <div
+                className="h-full bg-[#C6F432] rounded-full transition-all"
+                style={{
+                  width: `${Math.min(100, Math.round((dailyChallenge.progress / Math.max(1, dailyChallenge.target)) * 100))}%`,
+                }}
+              />
+            </div>
+            <p className="text-[11px] text-[#475569] dark:text-[#94A3B8]">{dailyChallenge.subtitle}</p>
+          </div>
+
+          {/* Weekly Consistency Challenge */}
+          <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/5 dark:border-white/10 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#FF9F43]">
+                Weekly Goal
+              </span>
+              <span className="font-mono-tabular font-bold text-[#FF9F43]">
+                {weeklyMomentum.completedCount}/{weeklyMomentum.targetCount}
+              </span>
+            </div>
+            <div className="font-bold text-sm text-[#101828] dark:text-[#F4F7FA]">
+              Weekly Training Target
+            </div>
+            <div className="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+              <div
+                className="h-full bg-[#FF9F43] rounded-full transition-all"
+                style={{
+                  width: `${Math.min(100, Math.round((weeklyMomentum.completedCount / Math.max(1, weeklyMomentum.targetCount)) * 100))}%`,
+                }}
+              />
+            </div>
+            <p className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
+              {weeklyMomentum.completedCount >= weeklyMomentum.targetCount
+                ? 'Target achieved this week!'
+                : `${Math.max(0, weeklyMomentum.targetCount - weeklyMomentum.completedCount)} more workout(s) to hit target.`}
+            </p>
+          </div>
+
+          {/* Recent Achievement / Best PR */}
+          <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/5 dark:border-white/10 space-y-1.5">
+            <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#A78BFA]">
+              {recentAchievement ? 'Latest Milestone' : 'Personal Records'}
+            </div>
+            {recentAchievement ? (
+              <>
+                <div className="font-bold text-sm text-[#101828] dark:text-[#F4F7FA]">
+                  {recentAchievement.title}
+                </div>
+                <p className="text-xs text-[#C6F432] font-mono-tabular font-bold">{recentAchievement.detail}</p>
+              </>
+            ) : (
+              <>
+                <div className="font-bold text-sm text-[#101828] dark:text-[#F4F7FA]">No Records Logged Yet</div>
+                <p className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
+                  Complete sets with weight or reps in Train to set your first verified personal record.
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Collapsible Coach's Insight + Top Personal Records */}
+        {showAllPrDetails && (
+          <div className="pt-3 border-t border-black/5 dark:border-white/10 space-y-3">
+            <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-[#22D3EE]/30 flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1 min-w-0 flex-1">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#22D3EE] flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Coach&apos;s Insight</span>
+                </div>
+                <div className="font-display text-xl font-extrabold uppercase text-[#101828] dark:text-[#F4F7FA]">
+                  {coachInsight.headline}
+                </div>
+                <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
+                  {coachInsight.body}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeWorkout) {
+                    setTrainSubMode('live');
+                    setActiveSection('train');
+                  } else if (coachInsight.targetMuscle) {
+                    jumpToMuscleExercises(muscleIdToRegion(coachInsight.targetMuscle), coachInsight.targetMuscle);
+                  } else if (trainedToday) {
+                    setActiveSection('progress');
+                  } else {
+                    setActiveSection('coach');
+                  }
+                }}
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#22D3EE]/15 hover:bg-[#22D3EE]/25 border border-[#22D3EE]/40 text-[#0e7490] dark:text-[#22D3EE] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <span>{coachInsight.ctaLabel}</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+
+            {personalRecordsList.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+                {personalRecordsList.slice(0, 4).map((pr) => (
+                  <div key={pr.exerciseId} className="p-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/5 dark:border-white/10">
+                    <div className="font-bold truncate text-[#101828] dark:text-[#F4F7FA]">{pr.name}</div>
+                    <div className="font-mono-tabular font-extrabold text-[#C6F432] mt-0.5">
+                      {pr.weightKg > 0 ? `${pr.weightKg} kg × ${pr.reps} reps` : `${pr.reps} reps`}
+                    </div>
+                    <div className="text-[10px] text-[#475569] dark:text-[#94A3B8]">{pr.dateStr}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </section>
+
+      {/* ==================== WEEKLY MOMENTUM DAY SESSION REVIEW MODAL ==================== */}
+      {selectedDayReview && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-6">
+          <div className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/15 p-5 space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto text-[#101828] dark:text-[#F4F7FA]">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#C6F432]">
+                  {selectedDayReview.dayLabel} · {selectedDayReview.dateStr}
+                </div>
+                <h3 className="font-display text-2xl font-extrabold uppercase">
+                  Session Review
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedDayReview(null)}
+                aria-label="Close day review"
+                className="min-h-[44px] min-w-[44px] rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {selectedDayReview.logs.map((log, idx) => {
+                const volKg = computeWorkoutLogVolumeKg(log);
+                return (
+                  <div
+                    key={log.id || `${log.dateStr}-${idx}`}
+                    className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/5 dark:border-white/10 space-y-2 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-bold text-sm">{log.title}</div>
+                      <span className="font-mono-tabular font-bold text-[#E11D48]">
+                        {log.durationMinutes} min · {log.totalSets} sets
+                      </span>
+                    </div>
+                    {volKg > 0 && (
+                      <div className="text-[11px] font-mono-tabular text-[#C6F432] font-bold">
+                        Recorded Volume: {volKg.toLocaleString()} kg · Est. {log.estimatedCalories} kcal
+                      </div>
+                    )}
+                    <ul className="space-y-1 text-[#475569] dark:text-[#94A3B8]">
+                      {(log.exercises || []).map((ex, i) => (
+                        <li key={`${ex.exerciseId}-${i}`} className="flex items-center justify-between gap-2">
+                          <span className="truncate font-medium text-[#101828] dark:text-[#F4F7FA]">{ex.name}</span>
+                          <span className="font-mono-tabular shrink-0">
+                            {ex.setsCompleted}×{ex.repsPerSet}
+                            {ex.isHold ? 's' : ex.weightKg ? ` @ ${ex.weightKg}kg` : ''}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

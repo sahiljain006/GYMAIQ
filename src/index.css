@@ -4,16 +4,16 @@
 @layer base {
   :root {
     --font-display: 'Barlow Condensed', sans-serif;
-    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'JetBrains Mono', monospace;
 
     /* Core GYMAIQ Studio Tokens */
-    --bg-dark: #0C111B;
-    --surface-dark: #151D2B;
-    --surface-dark-raised: #1D2738;
-    --bg-light: #F1F5F9;
+    --bg-dark: #0B0F17;
+    --surface-dark: #151C28;
+    --surface-dark-raised: #1D2636;
+    --bg-light: #F4F7FA;
     --surface-light: #FFFFFF;
-    --text-light: #101828;
+    --text-light: #0B0F17;
     --muted-light: #475569;
 
     /* Accents */
@@ -21,9 +21,10 @@
     --crimson-bright: #FF365D;
     --volt-lime: #C6F432;
     --cyan-ai: #22D3EE;
-    --flame-orange: #FF8A34;
+    --flame-orange: #FF9F43;
     --emerald-done: #10D98A;
-    --violet-accent: #8B5CF6;
+    --violet-accent: #A78BFA;
+    --ice-white: #F4F7FA;
   }
 
   html {
@@ -46,21 +47,21 @@
   }
 }
 
-/* GYMAIQ Light Mode: Ice Steel (#F1F5F9) + Crisp Studio White */
+/* GYMAIQ Light Mode: Ice White (#F4F7FA) + Crisp Studio White */
 .bg-sport-texture {
-  background-color: #F1F5F9;
+  background-color: #F4F7FA;
   background-image:
-    radial-gradient(circle at 12% 4%, rgba(225, 29, 72, 0.045) 0%, transparent 38%),
-    radial-gradient(circle at 88% 12%, rgba(34, 211, 238, 0.04) 0%, transparent 35%);
+    radial-gradient(circle at 12% 4%, rgba(225, 29, 72, 0.05) 0%, transparent 38%),
+    radial-gradient(circle at 88% 12%, rgba(34, 211, 238, 0.045) 0%, transparent 35%);
   background-attachment: fixed;
 }
 
-/* GYMAIQ Dark Mode: Deep Obsidian Steel (#0C111B) + Graphite (#151D2B) */
+/* GYMAIQ Dark Mode: Midnight Graphite (#0B0F17) + Dark Surface (#151C28) */
 .dark .bg-sport-texture {
-  background-color: #0C111B;
+  background-color: #0B0F17;
   background-image:
-    radial-gradient(circle at 14% 4%, rgba(225, 29, 72, 0.12) 0%, transparent 42%),
-    radial-gradient(circle at 88% 12%, rgba(34, 211, 238, 0.07) 0%, transparent 36%);
+    radial-gradient(circle at 14% 4%, rgba(225, 29, 72, 0.13) 0%, transparent 42%),
+    radial-gradient(circle at 88% 12%, rgba(34, 211, 238, 0.08) 0%, transparent 36%);
   background-attachment: fixed;
 }
 
@@ -69,14 +70,14 @@
   background:
     radial-gradient(circle at 72% 45%, rgba(225, 29, 72, 0.11) 0%, rgba(225, 29, 72, 0.03) 34%, transparent 62%),
     radial-gradient(circle at 26% 18%, rgba(34, 211, 238, 0.07) 0%, transparent 48%),
-    linear-gradient(155deg, #FFFFFF 0%, #E9EFF7 100%);
+    linear-gradient(155deg, #FFFFFF 0%, #EAF0F6 100%);
 }
 
 .dark .bg-arena-studio {
   background:
-    radial-gradient(circle at 72% 46%, rgba(225, 29, 72, 0.22) 0%, rgba(225, 29, 72, 0.06) 36%, transparent 64%),
+    radial-gradient(circle at 72% 46%, rgba(225, 29, 72, 0.20) 0%, rgba(225, 29, 72, 0.06) 36%, transparent 64%),
     radial-gradient(circle at 22% 16%, rgba(34, 211, 238, 0.09) 0%, transparent 46%),
-    linear-gradient(155deg, #131B2A 0%, #0C111B 100%);
+    linear-gradient(155deg, #151C28 0%, #0B0F17 100%);
 }
 
 /* Safe area padding for iOS/Android standalone PWA bottom bar */

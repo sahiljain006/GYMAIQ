@@ -4,6 +4,7 @@ import { EXERCISES, MUSCLE_METADATA } from '../data/exercises';
 import { MuscleRegion } from '../types/gym';
 import { EquipmentScanResponse, scanEquipmentPhoto } from '../services/aiClient';
 import { ExercisePanelCard } from './ExercisePanelCard';
+import { trackGymEvent } from '../utils/analytics';
 import {
   ELEVEN_MUSCLE_REGIONS,
   matchesEquipmentRequirements,
@@ -110,6 +111,7 @@ export const EquipmentScannerPanel: React.FC = () => {
   const [scanError, setScanError] = useState<string | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [scanResult, setScanResult] = useState<EquipmentScanResponse | null>(null);
+  const [selectedScanCategories, setSelectedScanCategories] = useState<string[]>([]);
   const [scanConfirmed, setScanConfirmed] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
 
@@ -191,6 +193,14 @@ export const EquipmentScannerPanel: React.FC = () => {
         targetBodyPart: focusMuscle,
       });
       setScanResult(res);
+      const cats = Array.isArray(res.matchedEquipmentCategories)
+        ? res.matchedEquipmentCategories.filter(Boolean)
+        : [];
+      setSelectedScanCategories(cats);
+      trackGymEvent('Equipment Scan Completed', {
+        detectedCount: cats.length,
+        uncertain: Boolean(res.isUncertain),
+      });
     } catch (err) {
       setScanError(err instanceof Error ? err.message : 'Unable to scan photo right now.');
     } finally {
@@ -198,11 +208,20 @@ export const EquipmentScannerPanel: React.FC = () => {
     }
   };
 
+  const handleToggleScannedCategory = (cat: string) => {
+    setSelectedScanCategories((prev) =>
+      prev.includes(cat) ? prev.filter((item) => item !== cat) : [...prev, cat]
+    );
+    setScanConfirmed(false);
+  };
+
   const handleConfirmScannedEquipment = () => {
     if (!scanResult) return;
-    const matched = Array.isArray(scanResult.matchedEquipmentCategories)
-      ? scanResult.matchedEquipmentCategories.filter(Boolean)
-      : [];
+    const matched = selectedScanCategories.length > 0
+      ? selectedScanCategories
+      : Array.isArray(scanResult.matchedEquipmentCategories)
+        ? scanResult.matchedEquipmentCategories.filter(Boolean)
+        : [];
     const labels =
       Array.isArray(scanResult.detectedItems) && scanResult.detectedItems.length > 0
         ? scanResult.detectedItems
@@ -218,7 +237,7 @@ export const EquipmentScannerPanel: React.FC = () => {
       setDetectedGearLabels(labels);
     }
     setScanConfirmed(true);
-    showToast(`Added ${scanResult.detectedEquipmentName || matched.join(', ') || 'equipment'} to My Equipment.`);
+    showToast(`Added ${matched.join(', ') || scanResult.detectedEquipmentName || 'equipment'} to My Equipment.`);
   };
 
   const handleCaptureFrame = async () => {
@@ -271,17 +290,11 @@ export const EquipmentScannerPanel: React.FC = () => {
 
   // Show exercises for confirmed gear, or preview pending scan categories while waiting for confirmation
   const effectiveEquipmentFilter = useMemo(() => {
-    if (
-      scanResult &&
-      !scanResult.isUncertain &&
-      !scanConfirmed &&
-      Array.isArray(scanResult.matchedEquipmentCategories) &&
-      scanResult.matchedEquipmentCategories.length > 0
-    ) {
-      return scanResult.matchedEquipmentCategories;
+    if (scanResult && !scanResult.isUncertain && !scanConfirmed && selectedScanCategories.length > 0) {
+      return selectedScanCategories;
     }
     return safeEquipment;
-  }, [scanResult, scanConfirmed, safeEquipment]);
+  }, [scanResult, scanConfirmed, selectedScanCategories, safeEquipment]);
 
   const isHomeOnlyGear =
     effectiveEquipmentFilter.length > 0 &&
@@ -322,7 +335,7 @@ export const EquipmentScannerPanel: React.FC = () => {
   return (
     <div className="space-y-4">
       {/* Scanner Header Card */}
-      <section className="rounded-3xl bg-[#0C111B] dark:bg-[#151D2B] text-[#F5F7FA] border border-white/10 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <section className="rounded-3xl bg-[#0B0F17] dark:bg-[#151C28] text-[#F4F7FA] border border-white/10 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1.5 max-w-xl">
           <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#22D3EE] flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5" />
@@ -332,7 +345,7 @@ export const EquipmentScannerPanel: React.FC = () => {
             Identify Any Gym Tool or Machine
           </h2>
           <p className="text-xs sm:text-sm text-[#94A3B8]">
-            Take a quick photo or upload one to see what it is called, what it trains, confirm adding it, and start matched exercises.
+            Take a quick photo or upload one to see what it is called, what it trains, toggle matched gear, and start exercises.
           </p>
         </div>
 
@@ -488,44 +501,63 @@ export const EquipmentScannerPanel: React.FC = () => {
                       </div>
                     )}
 
-                    {/* 1. Equipment Name */}
-                    <div className="p-3.5 rounded-2xl bg-[#F1F5F9] dark:bg-[#0C111B] space-y-1">
+                    {/* 1. Equipment Name & Multi-Item Selection */}
+                    <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] space-y-2">
                       <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
-                        Equipment Name
+                        Equipment Identified
                       </div>
-                      <div className="text-base font-extrabold text-[#101828] dark:text-[#F5F7FA]">
+                      <div className="text-base font-extrabold text-[#0B0F17] dark:text-[#F4F7FA]">
                         {equipmentHeading}
                       </div>
-                      {Array.isArray(scanResult.detectedItems) && scanResult.detectedItems.length > 1 && (
-                        <div className="flex flex-wrap gap-1.5 pt-1">
-                          {scanResult.detectedItems.map((item) => (
-                            <span
-                              key={item}
-                              className="px-2 py-0.5 rounded-md bg-[#22D3EE]/12 text-[#0e7490] dark:text-[#22D3EE] text-[11px] font-bold"
-                            >
-                              {item}
-                            </span>
-                          ))}
-                        </div>
-                      )}
+                      {Array.isArray(scanResult.matchedEquipmentCategories) &&
+                        scanResult.matchedEquipmentCategories.length > 0 && (
+                          <div className="space-y-1.5 pt-1">
+                            <div className="text-[10px] font-bold text-[#64748B]">
+                              Tap categories to include before saving:
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {scanResult.matchedEquipmentCategories.map((cat) => {
+                                const selected = selectedScanCategories.includes(cat);
+                                return (
+                                  <button
+                                    key={cat}
+                                    type="button"
+                                    onClick={() => handleToggleScannedCategory(cat)}
+                                    className={`min-h-[34px] px-2.5 py-1 rounded-xl text-[11px] font-extrabold flex items-center gap-1 cursor-pointer transition-colors ${
+                                      selected
+                                        ? 'bg-[#C6F432] text-[#0B0F17]'
+                                        : 'bg-black/5 dark:bg-white/10 text-[#475569] dark:text-[#94A3B8]'
+                                    }`}
+                                  >
+                                    {selected && <Check className="w-3 h-3" />}
+                                    <span>{cat}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
                     </div>
 
                     {/* 2. Purpose + Muscles Trained */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <div className="p-3.5 rounded-2xl bg-[#F1F5F9] dark:bg-[#0C111B] space-y-1">
+                      <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] space-y-1">
                         <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
-                          What It Is Used For
+                          How to Use &amp; Safety Tip
                         </div>
                         <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
                           {purposeText}
+                          {matchedExercises[0]?.safetyInstructions
+                            ? ` Tip: ${matchedExercises[0].safetyInstructions}`
+                            : ''}
                         </p>
                       </div>
 
-                      <div className="p-3.5 rounded-2xl bg-[#F1F5F9] dark:bg-[#0C111B] space-y-1">
+                      <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] space-y-1">
                         <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
                           Muscles Trained
                         </div>
-                        <div className="text-xs font-bold text-[#101828] dark:text-[#F5F7FA] leading-relaxed">
+                        <div className="text-xs font-bold text-[#0B0F17] dark:text-[#F4F7FA] leading-relaxed">
                           {musclesTrainedLabels.length > 0
                             ? musclesTrainedLabels.join(', ')
                             : 'Select focus below to see matched exercises'}
@@ -545,7 +577,7 @@ export const EquipmentScannerPanel: React.FC = () => {
                           <span>Use This Equipment</span>
                         </button>
                       ) : (
-                        <div className="flex-1 min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#C6F432] text-[#101828] text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2">
+                        <div className="flex-1 min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#C6F432] text-[#0B0F17] text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2">
                           <Check className="w-4 h-4" />
                           <span>Saved in My Equipment</span>
                         </div>
@@ -562,7 +594,7 @@ export const EquipmentScannerPanel: React.FC = () => {
                               focusMuscle === 'All' ? 'Scanned Equipment' : focusMuscle
                             )
                           }
-                          className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#101828] dark:bg-[#F5F7FA] text-[#F5F7FA] dark:text-[#101828] text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+                          className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#0B0F17] dark:bg-[#F4F7FA] text-[#F4F7FA] dark:text-[#0B0F17] text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
                         >
                           <Play className="w-4 h-4 fill-current" />
                           <span>Start Workout</span>

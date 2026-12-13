@@ -4,7 +4,7 @@ import { Exercise } from '../types/gym';
 import { InlineExerciseDemo3D } from './three/InlineExerciseDemo3D';
 import { inferExerciseVisuals } from '../utils/exerciseInference';
 import { formatExercisePrescription, isHoldLikeExercise } from '../utils/fitnessMath';
-import { ChevronRight } from 'lucide-react';
+import { Bookmark, ChevronRight } from 'lucide-react';
 
 interface ExercisePanelCardProps {
   exercise?: Exercise;
@@ -32,9 +32,10 @@ export const ExercisePanelCard: React.FC<ExercisePanelCardProps> = ({
   bodyweightOnly = false,
   variant = 'row',
 }) => {
-  const { theme, openExerciseDemo, startQuickWorkout } = useGym();
+  const { theme, profile, toggleSavedExercise, openExerciseDemo, startQuickWorkout } = useGym();
 
   const title = exercise?.name || custom?.name || 'Exercise';
+  const isSaved = Boolean(exercise?.id && profile.savedExerciseIds?.includes(exercise.id));
   const customIsHold = custom
     ? isHoldLikeExercise({
         name: custom.name,
@@ -104,10 +105,77 @@ export const ExercisePanelCard: React.FC<ExercisePanelCardProps> = ({
 
   if (variant === 'row') {
     return (
+      <div className="w-full min-h-[84px] rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-2.5 sm:p-3 flex items-center gap-2 shadow-sm hover:border-[#E11D48]/60 transition-colors group">
+        <button
+          type="button"
+          onClick={handleOpenDemo}
+          className="min-w-0 flex-1 flex items-center gap-3 text-left cursor-pointer"
+        >
+          <InlineExerciseDemo3D
+            animationKey={animationKey}
+            targetMuscle={targetMuscleId}
+            secondaryMuscles={secondaryMuscles}
+            theme={theme}
+            bodyweightOnly={bodyweightOnly}
+            visualCue={exercise?.visualCues?.[0] || custom?.coachingCue}
+            heightClass="h-20 w-24 sm:h-24 sm:w-28"
+          />
+
+          <div className="min-w-0 flex-1 space-y-1">
+            <h3 className="font-display text-lg sm:text-xl font-bold uppercase tracking-tight leading-snug text-[#0B0F17] dark:text-[#F4F7FA] group-hover:text-[#E11D48] transition-colors truncate">
+              {title}
+            </h3>
+            <div className="text-xs font-medium text-[#475569] dark:text-[#94A3B8] truncate">
+              {equipmentLabel}
+              {exercise?.difficulty ? ` · ${exercise.difficulty}` : ''}
+            </div>
+            <div className="text-[11px] font-semibold text-[#E11D48] font-mono-tabular">
+              {prescription}
+            </div>
+          </div>
+
+          <ChevronRight className="w-5 h-5 text-[#475569] dark:text-[#94A3B8] group-hover:text-[#E11D48] shrink-0" />
+        </button>
+
+        {exercise && (
+          <button
+            type="button"
+            onClick={() => void toggleSavedExercise(exercise.id)}
+            aria-label={isSaved ? `Remove ${title} from saved` : `Save ${title}`}
+            title={isSaved ? 'Saved' : 'Save exercise'}
+            className={`min-h-[44px] min-w-[40px] rounded-xl flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+              isSaved
+                ? 'bg-[#C6F432]/20 text-[#0B0F17] dark:text-[#C6F432]'
+                : 'text-[#64748B] hover:text-[#E11D48] hover:bg-black/5 dark:hover:bg-white/5'
+            }`}
+          >
+            <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-3 flex flex-col justify-between space-y-2.5 shadow-sm hover:border-[#E11D48]/60 transition-colors group relative">
+      {exercise && (
+        <button
+          type="button"
+          onClick={() => void toggleSavedExercise(exercise.id)}
+          aria-label={isSaved ? `Remove ${title} from saved` : `Save ${title}`}
+          className={`absolute top-5 right-5 z-10 min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center cursor-pointer backdrop-blur-md border transition-colors ${
+            isSaved
+              ? 'bg-[#C6F432] border-[#C6F432] text-[#0B0F17]'
+              : 'bg-[#0B0F17]/70 border-white/15 text-[#F4F7FA] hover:border-[#E11D48]'
+          }`}
+        >
+          <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
+        </button>
+      )}
       <button
         type="button"
         onClick={handleOpenDemo}
-        className="w-full min-h-[84px] text-left rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] p-2.5 sm:p-3 flex items-center gap-3 shadow-sm hover:border-[#E11D48]/60 transition-colors cursor-pointer group"
+        className="w-full text-left space-y-2.5 cursor-pointer"
       >
         <InlineExerciseDemo3D
           animationKey={animationKey}
@@ -116,50 +184,18 @@ export const ExercisePanelCard: React.FC<ExercisePanelCardProps> = ({
           theme={theme}
           bodyweightOnly={bodyweightOnly}
           visualCue={exercise?.visualCues?.[0] || custom?.coachingCue}
-          heightClass="h-20 w-24 sm:h-24 sm:w-28"
+          heightClass="h-40 sm:h-44 w-full"
         />
-
-        <div className="min-w-0 flex-1 space-y-1">
-          <h3 className="font-display text-lg sm:text-xl font-bold uppercase tracking-tight leading-snug text-[#101828] dark:text-[#F5F7FA] group-hover:text-[#E11D48] transition-colors">
+        <div className="space-y-1">
+          <h3 className="font-display text-lg font-bold uppercase tracking-tight leading-snug text-[#0B0F17] dark:text-[#F4F7FA] group-hover:text-[#E11D48] transition-colors">
             {title}
           </h3>
-          <div className="text-xs font-medium text-[#475569] dark:text-[#94A3B8] truncate">
-            {equipmentLabel}
-          </div>
-          <div className="text-[11px] font-semibold text-[#E11D48] font-mono-tabular">
-            {prescription}
+          <div className="text-xs text-[#475569] dark:text-[#94A3B8] flex items-center justify-between gap-2">
+            <span className="truncate">{equipmentLabel}</span>
+            <span className="font-semibold text-[#E11D48] font-mono-tabular shrink-0">{prescription}</span>
           </div>
         </div>
-
-        <ChevronRight className="w-5 h-5 text-[#475569] dark:text-[#94A3B8] group-hover:text-[#E11D48] shrink-0" />
       </button>
-    );
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={handleOpenDemo}
-      className="w-full text-left rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] p-3 flex flex-col justify-between space-y-2.5 shadow-sm hover:border-[#E11D48]/60 transition-colors cursor-pointer group"
-    >
-      <InlineExerciseDemo3D
-        animationKey={animationKey}
-        targetMuscle={targetMuscleId}
-        secondaryMuscles={secondaryMuscles}
-        theme={theme}
-        bodyweightOnly={bodyweightOnly}
-        visualCue={exercise?.visualCues?.[0] || custom?.coachingCue}
-        heightClass="h-40 sm:h-44 w-full"
-      />
-      <div className="space-y-1">
-        <h3 className="font-display text-lg font-bold uppercase tracking-tight leading-snug text-[#101828] dark:text-[#F5F7FA] group-hover:text-[#E11D48] transition-colors">
-          {title}
-        </h3>
-        <div className="text-xs text-[#475569] dark:text-[#94A3B8] flex items-center justify-between gap-2">
-          <span className="truncate">{equipmentLabel}</span>
-          <span className="font-semibold text-[#E11D48] font-mono-tabular shrink-0">{prescription}</span>
-        </div>
-      </div>
-    </button>
+    </div>
   );
 };

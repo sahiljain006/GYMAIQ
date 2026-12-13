@@ -1,4 +1,5 @@
 import {
+  CoachLanguage,
   CoachMealItem,
   CoachMuscleFocus,
   CoachStructuredExercise,
@@ -172,6 +173,7 @@ export async function askAiCoach(params: {
   recentWorkouts?: WorkoutLog[];
   history?: Array<{ role: string; content: string }>;
   currentExercise?: { name: string; sets: number; reps: number } | null;
+  language?: CoachLanguage;
   signal?: AbortSignal;
 }): Promise<CoachAskResponse> {
   const res = await fetchWithTimeout('/api/coach/ask', {
@@ -183,6 +185,7 @@ export async function askAiCoach(params: {
       recentWorkouts: params.recentWorkouts,
       history: params.history,
       currentExercise: params.currentExercise,
+      language: params.language,
     }),
     signal: params.signal,
   });
@@ -196,6 +199,7 @@ export async function askAiCoachStream(
     recentWorkouts?: WorkoutLog[];
     history?: Array<{ role: string; content: string }>;
     currentExercise?: { name: string; sets: number; reps: number } | null;
+    language?: CoachLanguage;
     signal?: AbortSignal;
   },
   callbacks: {
@@ -217,6 +221,7 @@ export async function askAiCoachStream(
         recentWorkouts: params.recentWorkouts,
         history: params.history,
         currentExercise: params.currentExercise,
+        language: params.language,
       }),
       signal: controller.signal,
     });

@@ -33,6 +33,8 @@ export interface AthleticRig {
     cableHandleL: THREE.Group;
     cableHandleR: THREE.Group;
     handGripper: THREE.Group;
+    inclineBench: THREE.Group;
+    legPressSled: THREE.Group;
   };
   materials: {
     baseBody: THREE.MeshStandardMaterial;
@@ -50,7 +52,7 @@ export interface AthleticRig {
   dispose: () => void;
 }
 
-function createLatheFromProfile(points: Array<[number, number]>, segments = 24): THREE.LatheGeometry {
+function createLatheFromProfile(points: Array<[number, number]>, segments = 28): THREE.LatheGeometry {
   const vecs = points.map(([r, y]) => new THREE.Vector2(Math.max(0.002, r), y));
   const geo = new THREE.LatheGeometry(vecs, segments);
   geo.computeVertexNormals();
@@ -66,50 +68,50 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
 
   const isDark = theme === 'dark';
 
-  // Realistic sculpted athletic mannequin skin/polymer tones with natural studio sheen
+  // Sculpted metallic titanium-graphite / pearl athletic mannequin finish
   const baseBody = new THREE.MeshPhysicalMaterial({
-    color: isDark ? 0x414d63 : 0xd0d9e6,
-    roughness: 0.44,
-    metalness: 0.08,
-    clearcoat: 0.18,
-    clearcoatRoughness: 0.4,
+    color: isDark ? 0x45536b : 0xd3dce8,
+    roughness: 0.38,
+    metalness: 0.14,
+    clearcoat: 0.24,
+    clearcoatRoughness: 0.34,
   });
 
   const shortsMat = new THREE.MeshStandardMaterial({
-    color: isDark ? 0x131924 : 0x1e293b,
-    roughness: 0.68,
-    metalness: 0.08,
+    color: isDark ? 0x0b0f17 : 0x151c28,
+    roughness: 0.62,
+    metalness: 0.12,
   });
 
   const hairMat = new THREE.MeshStandardMaterial({
-    color: isDark ? 0x161d29 : 0x242f42,
-    roughness: 0.76,
-    metalness: 0.05,
+    color: isDark ? 0x141b28 : 0x242f42,
+    roughness: 0.72,
+    metalness: 0.06,
   });
 
   const jointMetal = new THREE.MeshStandardMaterial({
-    color: isDark ? 0x2d3748 : 0xaeb8c8,
-    roughness: 0.44,
-    metalness: 0.15,
+    color: isDark ? 0x2a3548 : 0xaeb8c8,
+    roughness: 0.42,
+    metalness: 0.18,
   });
 
   const muscleDefault = new THREE.MeshPhysicalMaterial({
-    color: isDark ? 0x52607a : 0x9aa6ba,
-    roughness: 0.36,
-    metalness: 0.1,
-    clearcoat: 0.2,
-    clearcoatRoughness: 0.38,
+    color: isDark ? 0x566580 : 0x9aa8bd,
+    roughness: 0.34,
+    metalness: 0.12,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.34,
   });
 
   // Official Crimson (#E11D48) primary muscle activation
   const primaryHighlight = new THREE.MeshPhysicalMaterial({
     color: 0xe11d48,
     emissive: new THREE.Color(0x881337),
-    emissiveIntensity: 0.9,
-    roughness: 0.26,
+    emissiveIntensity: 0.92,
+    roughness: 0.24,
     metalness: 0.1,
-    clearcoat: 0.28,
-    clearcoatRoughness: 0.28,
+    clearcoat: 0.3,
+    clearcoatRoughness: 0.26,
   });
 
   // Electric Lime (#C6F432) selected-muscle highlight
@@ -117,37 +119,37 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
     color: 0xc6f432,
     emissive: new THREE.Color(0x557610),
     emissiveIntensity: 0.78,
-    roughness: 0.26,
+    roughness: 0.24,
     metalness: 0.08,
-    clearcoat: 0.28,
-    clearcoatRoughness: 0.28,
+    clearcoat: 0.3,
+    clearcoatRoughness: 0.26,
   });
 
-  // Energetic Orange (#FF8A34) secondary synergist highlight
+  // Amber Orange (#FF9F43) secondary synergist highlight
   const secondaryHighlight = new THREE.MeshStandardMaterial({
-    color: 0xff8a34,
-    emissive: new THREE.Color(0x9a3412),
-    emissiveIntensity: 0.45,
-    roughness: 0.34,
+    color: 0xff9f43,
+    emissive: new THREE.Color(0x9a4a0e),
+    emissiveIntensity: 0.46,
+    roughness: 0.32,
     metalness: 0.12,
   });
 
   const steelMat = new THREE.MeshStandardMaterial({
-    color: 0xd9dde6,
+    color: 0xe2e8f0,
     roughness: 0.2,
     metalness: 0.92,
   });
 
   const weightPlateMat = new THREE.MeshStandardMaterial({
-    color: 0x181a20,
-    roughness: 0.48,
-    metalness: 0.38,
+    color: 0x151c28,
+    roughness: 0.46,
+    metalness: 0.4,
   });
 
   const benchPadMat = new THREE.MeshStandardMaterial({
-    color: 0x1e2028,
-    roughness: 0.78,
-    metalness: 0.06,
+    color: 0x151c28,
+    roughness: 0.76,
+    metalness: 0.08,
   });
 
   materialsToDispose.push(
@@ -637,12 +639,19 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
         [0.96, 1, 0.68]
       )
     );
-    // Outsole accent
+    // Outsole accent & crimson/lime heel clip
     foot.add(
       createStructuralMesh(
         new THREE.BoxGeometry(0.088, 0.018, 0.195),
         steelMat,
         [0, -0.05, 0.044]
+      )
+    );
+    foot.add(
+      createStructuralMesh(
+        new THREE.BoxGeometry(0.082, 0.022, 0.032),
+        primaryHighlight,
+        [0, -0.028, -0.042]
       )
     );
 
@@ -654,7 +663,7 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
 
   // --- EQUIPMENT PROPS ---
   const barbell = new THREE.Group();
-  barbell.add(createStructuralMesh(new THREE.CylinderGeometry(0.015, 0.015, 1.78, 14), steelMat, [0, 0, 0], [0, 0, Math.PI / 2]));
+  barbell.add(createStructuralMesh(new THREE.CylinderGeometry(0.015, 0.015, 1.78, 16), steelMat, [0, 0, 0], [0, 0, Math.PI / 2]));
   for (const s of [-1, 1]) {
     barbell.add(createStructuralMesh(new THREE.CylinderGeometry(0.165, 0.165, 0.042, 26), weightPlateMat, [s * 0.72, 0, 0], [0, 0, Math.PI / 2]));
     barbell.add(createStructuralMesh(new THREE.CylinderGeometry(0.132, 0.132, 0.032, 26), primaryHighlight, [s * 0.77, 0, 0], [0, 0, Math.PI / 2]));
@@ -692,6 +701,23 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
   bench.add(createStructuralMesh(new THREE.BoxGeometry(0.45, 0.04, 0.92), shortsMat, [0, 0.02, -0.05]));
   bench.visible = false;
   root.add(bench);
+
+  // Dedicated 40-degree incline bench for accurate incline pressing posture
+  const inclineBench = new THREE.Group();
+  inclineBench.add(createStructuralMesh(new THREE.BoxGeometry(0.32, 0.08, 0.44), benchPadMat, [0, 0.44, 0.16]));
+  inclineBench.add(createStructuralMesh(new THREE.BoxGeometry(0.32, 0.08, 0.72), benchPadMat, [0, 0.67, -0.26], [0.58, 0, 0]));
+  inclineBench.add(createStructuralMesh(new THREE.BoxGeometry(0.08, 0.42, 0.08), shortsMat, [0, 0.21, 0.22]));
+  inclineBench.add(createStructuralMesh(new THREE.BoxGeometry(0.08, 0.54, 0.08), shortsMat, [0, 0.27, -0.34]));
+  inclineBench.add(createStructuralMesh(new THREE.BoxGeometry(0.46, 0.04, 0.88), shortsMat, [0, 0.02, -0.06]));
+  inclineBench.visible = false;
+  root.add(inclineBench);
+
+  // Dedicated angled sled + footplate for Leg Press
+  const legPressSled = new THREE.Group();
+  legPressSled.add(createStructuralMesh(new THREE.BoxGeometry(0.56, 0.38, 0.07), benchPadMat, [0, 0, 0], [-0.45, 0, 0]));
+  legPressSled.add(createStructuralMesh(new THREE.BoxGeometry(0.58, 0.03, 0.09), primaryHighlight, [0, 0.17, -0.08], [-0.45, 0, 0]));
+  legPressSled.visible = false;
+  root.add(legPressSled);
 
   const pullupBar = new THREE.Group();
   pullupBar.add(createStructuralMesh(new THREE.CylinderGeometry(0.018, 0.018, 1.25, 14), steelMat, [0, 2.38, 0], [0, 0, Math.PI / 2]));
@@ -770,7 +796,7 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
           matRef.color.copy(muscleDefault.color);
           matRef.emissive.setHex(0x000000);
           matRef.emissiveIntensity = 0;
-          matRef.roughness = 0.4;
+          matRef.roughness = 0.38;
         }
       }
     });
@@ -812,6 +838,8 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
     dumbbellR.rotation.set(0, 0, 0);
     kettlebell.visible = false;
     bench.visible = false;
+    inclineBench.visible = false;
+    legPressSled.visible = false;
     pullupBar.visible = false;
     mat.visible = false;
     cableHandleL.visible = false;
@@ -819,6 +847,8 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
     handGripper.visible = false;
     bench.rotation.set(0, 0, 0);
     bench.position.set(0, 0, 0);
+    inclineBench.position.set(0, 0, 0);
+    legPressSled.position.set(0, 0.9, 0.72);
   }
 
   function dispose() {
@@ -860,6 +890,8 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
       cableHandleL,
       cableHandleR,
       handGripper,
+      inclineBench,
+      legPressSled,
     },
     materials: {
       baseBody,

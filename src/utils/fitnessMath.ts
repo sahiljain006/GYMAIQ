@@ -185,18 +185,19 @@ export function calculateNutritionTargets(profile: UserProfile): MacroTargets {
 }
 
 export type MuscleRecoveryStatus =
-  | 'Ready to train'
-  | 'Recently trained'
+  | 'Ready'
   | 'Recovering'
-  | 'Needs attention';
+  | 'Consider Rest'
+  | 'Insufficient Data';
 
 export interface MuscleRecoveryEntry {
   muscleId: MuscleId;
   name: string;
   status: MuscleRecoveryStatus;
-  readinessPct: number;
+  readinessPct: number | null;
   hoursSinceTrained: number | null;
   sorenessLevel: number;
+  isEstimated: boolean;
 }
 
 export function hasCompleteMacroProfile(profile: UserProfile): boolean {
@@ -216,6 +217,8 @@ export interface DailyFuelSuggestion {
   mealName: string;
   servingLabel: string;
   proteinG: number;
+  carbsG: number;
+  fatsG: number;
   calories: number;
   dietNote: string;
   limitOrSwapTip: string;
@@ -269,6 +272,8 @@ export function getDailyFuelSuggestion(profile: UserProfile): DailyFuelSuggestio
     mealName: preferred.name,
     servingLabel: preferred.servingSize,
     proteinG: Math.round(preferred.proteinG),
+    carbsG: Math.round(preferred.carbsG),
+    fatsG: Math.round(preferred.fatsG),
     calories: Math.round(preferred.calories),
     dietNote: preferred.notes,
     limitOrSwapTip,
@@ -379,17 +384,27 @@ export function computeMuscleRecovery(
     const lastMs = lastTrainedMs[muscleId];
     const hours = lastMs ? Math.max(0, Math.round((now - lastMs) / 3600000)) : null;
 
-    let status: MuscleRecoveryStatus = 'Ready to train';
-    let readinessPct = 95;
-    if (soreness >= 2 || (hours !== null && hours < 24)) {
+    let status: MuscleRecoveryStatus = 'Ready';
+    let readinessPct: number | null = 95;
+
+    if (soreness >= 3) {
+      status = 'Consider Rest';
+      readinessPct = 35;
+    } else if (soreness === 2 || (hours !== null && hours < 24)) {
       status = 'Recovering';
-      readinessPct = soreness >= 3 ? 35 : 55;
+      readinessPct = 55;
     } else if (soreness === 1 || (hours !== null && hours < 48)) {
-      status = 'Recently trained';
-      readinessPct = 76;
-    } else if (hours === null || hours > 168) {
-      status = 'Needs attention';
-      readinessPct = 100;
+      status = 'Recovering';
+      readinessPct = 78;
+    } else if (hours === null && safeWorkouts.length === 0) {
+      status = 'Insufficient Data';
+      readinessPct = null;
+    } else if (hours === null) {
+      status = 'Ready';
+      readinessPct = 95;
+    } else {
+      status = 'Ready';
+      readinessPct = hours >= 72 ? 98 : 90;
     }
 
     return {
@@ -399,6 +414,7 @@ export function computeMuscleRecovery(
       readinessPct,
       hoursSinceTrained: hours,
       sorenessLevel: soreness,
+      isEstimated: true,
     };
   });
 }
@@ -417,10 +433,11 @@ export function estimateWorkoutDurationMinutes(
 ): number {
   const safeList = Array.isArray(exercises) ? exercises : [];
   if (safeList.length === 0) return 10;
-  const warmUpSec = safeList.length <= 2 ? 45 : 75;
+  // Dynamic warmup + setup + post-workout mobility buffer scales cleanly with session size
+  const warmUpAndMobilitySec = safeList.length <= 2 ? 120 : safeList.length === 3 ? 210 : 270;
   const totalSec = safeList.reduce((sum, ex, idx) => {
     const sets = Math.max(1, ex?.sets || 3);
-    const rest = Math.max(15, ex?.restSeconds || 45);
+    const rest = Math.max(20, ex?.restSeconds || 45);
     const workPerSetSec = estimateSetDurationSeconds({
       exerciseId: ex.exerciseId,
       name: ex.name,
@@ -429,11 +446,13 @@ export function estimateWorkoutDurationMinutes(
       movementType: ex.movementType,
       durationSeconds: ex.durationSeconds,
     });
+    // Include breathing setup + inter-set reset overhead (~20s per set) and equipment change (~60s)
+    const setSetupOverhead = sets * 22;
     const restCount = Math.max(0, sets - 1);
-    const transitionSec = idx > 0 ? 30 : 0;
-    return sum + sets * workPerSetSec + restCount * rest + transitionSec;
-  }, warmUpSec);
-  return Math.max(6, Math.min(90, Math.round(totalSec / 60)));
+    const transitionSec = idx > 0 ? 60 : 0;
+    return sum + sets * workPerSetSec + setSetupOverhead + restCount * rest + transitionSec;
+  }, warmUpAndMobilitySec);
+  return Math.max(8, Math.min(90, Math.round(totalSec / 60)));
 }
 
 export function filterExercisesByContext(params: {
@@ -467,7 +486,7 @@ export function generateSmartDailyWorkout(
   const recovery = computeMuscleRecovery(workouts, profile?.sorenessMap);
   const readySet = new Set(
     recovery
-      .filter((r) => r.status === 'Ready to train' || r.status === 'Needs attention')
+      .filter((r) => r.status === 'Ready' || r.status === 'Insufficient Data')
       .map((r) => r.muscleId)
   );
 
@@ -812,9 +831,9 @@ export function generateQuickDurationWorkout(params: {
     if (!picked.some((p) => p.id === ex.id)) picked.push(ex);
   }
 
-  // Calibrate sets and rest so estimated duration aligns faithfully with 10 / 20 / 30 / 40 min
-  const setsPerEx = minutes <= 10 ? 2 : minutes <= 20 ? 3 : minutes <= 30 ? 3 : 3;
-  const restSeconds = minutes <= 10 ? 35 : minutes <= 20 ? 45 : minutes <= 30 ? 50 : 60;
+  // Calibrate sets and rest so estimated duration matches 10 / 20 / 30 / 40 min faithfully
+  const setsPerEx = minutes <= 10 ? 2 : minutes <= 20 ? 3 : minutes <= 30 ? 4 : 4;
+  const restSeconds = minutes <= 10 ? 40 : minutes <= 20 ? 55 : minutes <= 30 ? 60 : 70;
 
   let exercises: WorkoutSessionExercise[] = picked.map((ex) => {
     const isHold = Boolean(ex.isHoldExercise);
@@ -841,13 +860,27 @@ export function generateQuickDurationWorkout(params: {
     };
   });
 
-  // Fine-tune sets if duration overshoots or undershoots the selected budget
+  // Fine-tune sets or rest until duration is within +/- 2 min of target
   let est = estimateWorkoutDurationMinutes(exercises);
-  if (est > minutes + 3 && exercises.length > 2) {
-    exercises = exercises.map((ex, i) => (i >= 2 ? { ...ex, sets: Math.max(2, ex.sets - 1) } : ex));
+  let guard = 0;
+  while (est > minutes + 2 && guard < 8) {
+    guard += 1;
+    const canLowerRest = exercises.some((e) => e.restSeconds > 35);
+    if (canLowerRest) {
+      exercises = exercises.map((e) => ({ ...e, restSeconds: Math.max(30, e.restSeconds - 10) }));
+    } else {
+      exercises = exercises.map((e, i) => (i >= exercises.length - 2 ? { ...e, sets: Math.max(2, e.sets - 1) } : e));
+    }
     est = estimateWorkoutDurationMinutes(exercises);
-  } else if (est < minutes - 4 && exercises.length >= 4) {
-    exercises = exercises.map((ex, i) => (i < 2 ? { ...ex, sets: Math.min(4, ex.sets + 1) } : ex));
+  }
+  while (est < minutes - 2 && guard < 16) {
+    guard += 1;
+    const canRaiseSets = exercises.some((e) => e.sets < 5);
+    if (canRaiseSets && est < minutes - 4) {
+      exercises = exercises.map((e, i) => (i < 2 ? { ...e, sets: Math.min(5, e.sets + 1) } : e));
+    } else {
+      exercises = exercises.map((e) => ({ ...e, restSeconds: Math.min(90, e.restSeconds + 10) }));
+    }
     est = estimateWorkoutDurationMinutes(exercises);
   }
 
@@ -1155,8 +1188,8 @@ export function computeCoachArenaInsight(params: {
       ctaLabel: 'Ask AI Coach',
     };
   }
-  const recovering = recoveryEntries.filter((r) => r.status === 'Recovering');
-  const readyPrimary = recoveryEntries.find((r) => r.status === 'Ready to train' || r.status === 'Needs attention');
+  const recovering = recoveryEntries.filter((r) => r.status === 'Recovering' || r.status === 'Consider Rest');
+  const readyPrimary = recoveryEntries.find((r) => r.status === 'Ready');
   if (recovering.length > 0 && readyPrimary) {
     return {
       headline: `Shift focus to ${readyPrimary.name.split('(')[0].trim()}`,
@@ -1171,4 +1204,193 @@ export function computeCoachArenaInsight(params: {
     ctaLabel: 'Open AI Coach',
   };
 }
+
+export function computeLongestStreakDays(workouts: WorkoutLog[] = []): number {
+  const safeWorkouts = Array.isArray(workouts) ? workouts : [];
+  const sortedDates = Array.from(new Set(safeWorkouts.map((w) => w.dateStr).filter(Boolean))).sort();
+  if (sortedDates.length === 0) return 0;
+
+  let longest = 1;
+  let current = 1;
+  for (let i = 1; i < sortedDates.length; i++) {
+    const prevMs = new Date(`${sortedDates[i - 1]}T00:00:00`).getTime();
+    const currMs = new Date(`${sortedDates[i]}T00:00:00`).getTime();
+    const diffDays = Math.round((currMs - prevMs) / 86400000);
+    if (diffDays === 1) {
+      current += 1;
+      if (current > longest) longest = current;
+    } else if (diffDays > 1) {
+      current = 1;
+    }
+  }
+  return longest;
+}
+
+export function computeWorkoutLogVolumeKg(log: WorkoutLog | null | undefined): number {
+  if (!log || !Array.isArray(log.exercises)) return 0;
+  return log.exercises.reduce((sum, ex) => {
+    const w = Math.max(0, Number(ex.weightKg) || 0);
+    const sets = Math.max(0, Number(ex.setsCompleted) || 0);
+    const reps = ex.isHold || ex.movementType === 'hold' ? 1 : Math.max(0, Number(ex.repsPerSet) || 0);
+    return sum + w * sets * reps;
+  }, 0);
+}
+
+export function computeTotalVolumeKg(workouts: WorkoutLog[] = []): number {
+  const safeWorkouts = Array.isArray(workouts) ? workouts : [];
+  return Math.round(safeWorkouts.reduce((sum, w) => sum + computeWorkoutLogVolumeKg(w), 0));
+}
+
+export function computeMuscleDistribution(
+  workouts: WorkoutLog[] = []
+): Array<{ region: string; sets: number; sessions: number; pct: number }> {
+  const safeWorkouts = Array.isArray(workouts) ? workouts : [];
+  if (safeWorkouts.length === 0) return [];
+
+  const counts = new Map<string, { sets: number; sessions: number }>();
+  for (const w of safeWorkouts) {
+    const sessionRegions = new Set<string>();
+    const exercises = Array.isArray(w?.exercises) ? w.exercises : [];
+    for (const ex of exercises) {
+      const cat = EXERCISES.find((e) => e.id === ex.exerciseId);
+      const region = cat?.bodyPart || 'Full Body';
+      const entry = counts.get(region) || { sets: 0, sessions: 0 };
+      entry.sets += Math.max(1, ex.setsCompleted || 1);
+      counts.set(region, entry);
+      sessionRegions.add(region);
+    }
+    for (const r of sessionRegions) {
+      const entry = counts.get(r) || { sets: 0, sessions: 0 };
+      entry.sessions += 1;
+      counts.set(r, entry);
+    }
+  }
+
+  const totalSets = Array.from(counts.values()).reduce((acc, v) => acc + v.sets, 0);
+  if (totalSets === 0) return [];
+
+  return Array.from(counts.entries())
+    .map(([region, stats]) => ({
+      region,
+      sets: stats.sets,
+      sessions: stats.sessions,
+      pct: Math.round((stats.sets / totalSets) * 100),
+    }))
+    .sort((a, b) => b.sets - a.sets);
+}
+
+export interface PersonalRecordDisplay {
+  exerciseId: string;
+  name: string;
+  weightKg: number;
+  reps: number;
+  dateStr: string;
+  isHold: boolean;
+}
+
+export function computePersonalRecordsList(
+  workouts: WorkoutLog[] = [],
+  profilePrs: UserProfile['personalRecords'] = {}
+): PersonalRecordDisplay[] {
+  const merged = new Map<string, PersonalRecordDisplay>();
+  const safePrs = profilePrs && typeof profilePrs === 'object' ? profilePrs : {};
+
+  for (const [exerciseId, pr] of Object.entries(safePrs)) {
+    const cat = EXERCISES.find((e) => e.id === exerciseId);
+    if (!pr || typeof pr.reps !== 'number') continue;
+    merged.set(exerciseId, {
+      exerciseId,
+      name: cat?.name || exerciseId.replace(/-/g, ' '),
+      weightKg: Math.max(0, pr.weightKg || 0),
+      reps: Math.max(1, pr.reps || 1),
+      dateStr: pr.dateStr || getTodayDateStr(),
+      isHold: Boolean(cat?.isHoldExercise),
+    });
+  }
+
+  for (const w of Array.isArray(workouts) ? workouts : []) {
+    for (const ex of Array.isArray(w?.exercises) ? w.exercises : []) {
+      const cat = EXERCISES.find((e) => e.id === ex.exerciseId);
+      const weight = Math.max(0, ex.weightKg || 0);
+      const reps = Math.max(1, ex.repsPerSet || 1);
+      const existing = merged.get(ex.exerciseId);
+      if (
+        !existing ||
+        weight > existing.weightKg ||
+        (weight === existing.weightKg && reps > existing.reps)
+      ) {
+        merged.set(ex.exerciseId, {
+          exerciseId: ex.exerciseId,
+          name: ex.name || cat?.name || ex.exerciseId,
+          weightKg: weight,
+          reps,
+          dateStr: w.dateStr || getTodayDateStr(),
+          isHold: Boolean(ex.isHold || ex.movementType === 'hold' || cat?.isHoldExercise),
+        });
+      }
+    }
+  }
+
+  return Array.from(merged.values()).sort((a, b) => (b.dateStr > a.dateStr ? 1 : -1));
+}
+
+export interface DailyChallengeInfo {
+  title: string;
+  subtitle: string;
+  progress: number;
+  target: number;
+  completed: boolean;
+  unit: string;
+}
+
+export function computeDailyChallenge(
+  workouts: WorkoutLog[] = [],
+  nutritionLogs: Array<{ dateStr: string; waterMl?: number }> = []
+): DailyChallengeInfo {
+  const todayStr = getTodayDateStr();
+  const safeWorkouts = Array.isArray(workouts) ? workouts : [];
+  const todayWorkouts = safeWorkouts.filter((w) => w.dateStr === todayStr);
+  const todaySets = todayWorkouts.reduce((sum, w) => sum + (w.totalSets || 0), 0);
+  const todayWater = (Array.isArray(nutritionLogs) ? nutritionLogs : [])
+    .filter((n) => n.dateStr === todayStr)
+    .reduce((sum, n) => sum + (n.waterMl || 0), 0);
+
+  const dayOfYear = Math.floor(
+    (Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000
+  );
+
+  if (dayOfYear % 3 === 0) {
+    const targetSets = 9;
+    return {
+      title: '9 Clean Working Sets Today',
+      subtitle: 'Complete 9 quality sets across any muscle focus today.',
+      progress: Math.min(targetSets, todaySets),
+      target: targetSets,
+      completed: todaySets >= targetSets,
+      unit: 'sets',
+    };
+  }
+  if (dayOfYear % 3 === 1) {
+    const targetMin = 20;
+    const todayMin = todayWorkouts.reduce((sum, w) => sum + (w.durationMinutes || 0), 0);
+    return {
+      title: '20 Active Training Minutes',
+      subtitle: 'Finish at least 20 focused training minutes today.',
+      progress: Math.min(targetMin, todayMin),
+      target: targetMin,
+      completed: todayMin >= targetMin,
+      unit: 'min',
+    };
+  }
+  const targetWater = 2000;
+  return {
+    title: '2.0 L Daily Hydration Target',
+    subtitle: 'Log 2,000 ml water alongside your training today.',
+    progress: Math.min(targetWater, todayWater),
+    target: targetWater,
+    completed: todayWater >= targetWater,
+    unit: 'ml',
+  };
+}
+
 

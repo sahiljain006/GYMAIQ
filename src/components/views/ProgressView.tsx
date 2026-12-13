@@ -14,26 +14,35 @@ import { GOAL_LAB_GUIDES } from '../../data/knowledgeBase';
 import { AnatomyViewer3D } from '../three/AnatomyViewer3D';
 import { MuscleId, MuscleRegion, WorkoutLog } from '../../types/gym';
 import {
+  computeLongestStreakDays,
+  computeMuscleDistribution,
+  computePersonalRecordsList,
   computeRecentlyTrainedMuscles,
   computeStreakDays,
+  computeTotalVolumeKg,
+  computeWorkoutLogVolumeKg,
   getDateStrOffset,
   getTodayDateStr,
   isHoldLikeExercise,
 } from '../../utils/fitnessMath';
+import { trackGymEvent } from '../../utils/analytics';
 import {
   Award,
   BarChart3,
   Calendar,
   CheckCircle2,
   Clock,
+  Download,
   Dumbbell,
   Flame,
+  History,
   Play,
   Plus,
   Ruler,
   Share2,
   ShieldAlert,
   Target,
+  Trophy,
   Utensils,
   X,
 } from 'lucide-react';
@@ -105,9 +114,11 @@ export const ProgressView: React.FC = () => {
   } = useGym();
 
   const [tab, setTab] = useState<ProgressTab>(() => (openGoalLabRequested ? 'goallab' : 'analytics'));
+  const [chartPeriod, setChartPeriod] = useState<'weekly' | 'monthly'>('weekly');
   const [selectedGoalId, setSelectedGoalId] = useState<string>(GOAL_LAB_GUIDES[0].id);
   const [replayWorkout, setReplayWorkout] = useState<WorkoutLog | null>(null);
   const [shareNote, setShareNote] = useState<string | null>(null);
+  const [selectedHistoryExerciseId, setSelectedHistoryExerciseId] = useState<string>('');
 
   const [weightKg, setWeightKg] = useState<string>(() => String(profile.weightKg || 72));
   const [waistCm, setWaistCm] = useState<string>('');
@@ -148,6 +159,14 @@ export const ProgressView: React.FC = () => {
   const chartsVisible = activeSection === 'progress' && tab === 'analytics';
 
   const streakDays = useMemo(() => computeStreakDays(safeWorkouts), [safeWorkouts]);
+  const longestStreakDays = useMemo(() => computeLongestStreakDays(safeWorkouts), [safeWorkouts]);
+  const totalVolumeKg = useMemo(() => computeTotalVolumeKg(safeWorkouts), [safeWorkouts]);
+  const muscleDistribution = useMemo(() => computeMuscleDistribution(safeWorkouts), [safeWorkouts]);
+  const personalRecordsList = useMemo(
+    () => computePersonalRecordsList(safeWorkouts, profile.personalRecords),
+    [safeWorkouts, profile.personalRecords]
+  );
+
   const weeklyTarget = Math.max(1, profile.weeklyTarget || profile.daysPerWeek || 4);
   const recent7Workouts = useMemo(() => {
     const startStr = getDateStrOffset(6);
@@ -161,10 +180,45 @@ export const ProgressView: React.FC = () => {
     [recent7Workouts]
   );
   const latestWorkout = safeWorkouts[0] || null;
-
   const weeklyPct = Math.min(100, Math.round((recent7Sessions / weeklyTarget) * 100));
 
+  const consistencyCalendar30 = useMemo(() => {
+    const minutesByDate = new Map<string, number>();
+    for (const w of safeWorkouts) {
+      if (!w?.dateStr) continue;
+      minutesByDate.set(w.dateStr, (minutesByDate.get(w.dateStr) || 0) + (w.durationMinutes || 0));
+    }
+    const days: Array<{ dateStr: string; dayNum: string; minutes: number; isToday: boolean }> = [];
+    const todayStr = getTodayDateStr();
+    for (let offset = 29; offset >= 0; offset--) {
+      const dateStr = getDateStrOffset(offset);
+      days.push({
+        dateStr,
+        dayNum: dateStr.slice(8),
+        minutes: minutesByDate.get(dateStr) || 0,
+        isToday: dateStr === todayStr,
+      });
+    }
+    return days;
+  }, [safeWorkouts]);
+
   const chartWorkouts = useMemo(() => {
+    if (chartPeriod === 'monthly') {
+      const buckets = [
+        { label: '3w ago', start: getDateStrOffset(27), end: getDateStrOffset(21) },
+        { label: '2w ago', start: getDateStrOffset(20), end: getDateStrOffset(14) },
+        { label: 'Last wk', start: getDateStrOffset(13), end: getDateStrOffset(7) },
+        { label: 'This wk', start: getDateStrOffset(6), end: getTodayDateStr() },
+      ];
+      return buckets.map((b) => {
+        const list = safeWorkouts.filter((w) => w.dateStr >= b.start && w.dateStr <= b.end);
+        return {
+          date: b.label,
+          minutes: list.reduce((sum, w) => sum + Math.max(0, w.durationMinutes || 0), 0),
+          exercises: list.length,
+        };
+      });
+    }
     return safeWorkouts
       .slice(0, 8)
       .reverse()
@@ -173,7 +227,59 @@ export const ProgressView: React.FC = () => {
         minutes: w.durationMinutes || 0,
         exercises: Array.isArray(w.exercises) ? w.exercises.length : 0,
       }));
-  }, [safeWorkouts]);
+  }, [safeWorkouts, chartPeriod]);
+
+  const loggedExerciseOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const pr of personalRecordsList) {
+      map.set(pr.exerciseId, pr.name);
+    }
+    for (const w of safeWorkouts) {
+      for (const ex of Array.isArray(w.exercises) ? w.exercises : []) {
+        if (!map.has(ex.exerciseId)) {
+          map.set(ex.exerciseId, ex.name);
+        }
+      }
+    }
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+  }, [personalRecordsList, safeWorkouts]);
+
+  const activeLookupExerciseId =
+    selectedHistoryExerciseId && loggedExerciseOptions.some((o) => o.id === selectedHistoryExerciseId)
+      ? selectedHistoryExerciseId
+      : loggedExerciseOptions[0]?.id || '';
+
+  const exerciseLookupEntries = useMemo(() => {
+    if (!activeLookupExerciseId) return [];
+    const rows: Array<{
+      dateStr: string;
+      workoutTitle: string;
+      setsCompleted: number;
+      repsPerSet: number;
+      weightKg: number;
+      isHold: boolean;
+    }> = [];
+    for (const w of safeWorkouts) {
+      for (const ex of Array.isArray(w.exercises) ? w.exercises : []) {
+        if (ex.exerciseId === activeLookupExerciseId) {
+          rows.push({
+            dateStr: w.dateStr,
+            workoutTitle: w.title,
+            setsCompleted: ex.setsCompleted || 0,
+            repsPerSet: ex.repsPerSet || 0,
+            weightKg: ex.weightKg || 0,
+            isHold: Boolean(ex.isHold || ex.movementType === 'hold'),
+          });
+        }
+      }
+    }
+    return rows.slice(0, 8);
+  }, [activeLookupExerciseId, safeWorkouts]);
+
+  const activeLookupPr = useMemo(
+    () => personalRecordsList.find((p) => p.exerciseId === activeLookupExerciseId) || null,
+    [personalRecordsList, activeLookupExerciseId]
+  );
 
   const chartWeight = useMemo(() => {
     return safeMeasurements
@@ -200,8 +306,8 @@ export const ProgressView: React.FC = () => {
       },
       {
         title: '3-Day Streak',
-        unlocked: streakDays >= 3,
-        detail: `${Math.min(3, streakDays)}/3 days`,
+        unlocked: longestStreakDays >= 3,
+        detail: `${Math.min(3, longestStreakDays)}/3 days`,
       },
       {
         title: 'Weekly Target Hit',
@@ -209,7 +315,7 @@ export const ProgressView: React.FC = () => {
         detail: `${Math.min(recent7Sessions, weeklyTarget)}/${weeklyTarget} this week`,
       },
     ];
-  }, [safeWorkouts.length, streakDays, recent7Sessions, weeklyTarget]);
+  }, [safeWorkouts.length, longestStreakDays, recent7Sessions, weeklyTarget]);
 
   const handleShareWeek = async () => {
     const canvas = document.createElement('canvas');
@@ -297,6 +403,99 @@ export const ProgressView: React.FC = () => {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       setShareNote('Saved gymaiq-week.png.');
+      trackGymEvent('Progress Shared', { format: '16:9' });
+      window.setTimeout(() => setShareNote(null), 2600);
+    }, 'image/png');
+  };
+
+  const handleExportStoryCard = async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1080;
+    canvas.height = 1920;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const grad = ctx.createLinearGradient(0, 0, 0, 1920);
+    grad.addColorStop(0, '#0B0F17');
+    grad.addColorStop(0.55, '#151C28');
+    grad.addColorStop(1, '#0B0F17');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 1080, 1920);
+
+    ctx.fillStyle = '#E11D48';
+    ctx.fillRect(0, 0, 1080, 18);
+
+    ctx.fillStyle = '#22D3EE';
+    ctx.font = 'bold 34px sans-serif';
+    ctx.fillText('GYMAIQ · TRAINING REPORT', 90, 140);
+
+    ctx.fillStyle = '#F4F7FA';
+    ctx.font = 'bold 88px sans-serif';
+    ctx.fillText('TRAIN SMARTER.', 90, 260);
+    ctx.fillStyle = '#E11D48';
+    ctx.fillText('OWN EVERY REP.', 90, 360);
+
+    const safeAthleteName =
+      profile.displayName && !profile.displayName.includes('@')
+        ? profile.displayName
+        : 'GYMAIQ Athlete';
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = 'bold 34px sans-serif';
+    ctx.fillText(`${safeAthleteName} · ${profile.primaryGoal}`, 90, 440);
+
+    const stats = [
+      { label: 'WEEKLY SESSIONS', val: `${recent7Sessions} / ${weeklyTarget}`, color: '#C6F432' },
+      { label: 'STREAK / BEST', val: `${streakDays}d / ${longestStreakDays}d`, color: '#FF9F43' },
+      { label: 'MINUTES THIS WEEK', val: `${recent7Minutes} min`, color: '#22D3EE' },
+      {
+        label: 'RECORDED VOLUME',
+        val: totalVolumeKg > 0 ? `${totalVolumeKg.toLocaleString()} kg` : `${safeWorkouts.length} Sessions`,
+        color: '#F4F7FA',
+      },
+    ];
+
+    stats.forEach((s, idx) => {
+      const y = 560 + idx * 250;
+      ctx.fillStyle = '#151C28';
+      ctx.fillRect(90, y, 900, 210);
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(90, y, 900, 210);
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.fillText(s.label, 140, y + 74);
+      ctx.fillStyle = s.color;
+      ctx.font = 'bold 68px sans-serif';
+      ctx.fillText(s.val, 140, y + 162);
+    });
+
+    ctx.fillStyle = '#F4F7FA';
+    ctx.font = 'bold 32px sans-serif';
+    ctx.fillText('TOP MUSCLE FOCUS', 90, 1630);
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = '30px sans-serif';
+    const topMuscles =
+      muscleDistribution.length > 0
+        ? muscleDistribution.slice(0, 3).map((m) => `${m.region} (${m.pct}%)`).join('  ·  ')
+        : 'Ready for your next training milestone';
+    ctx.fillText(topMuscles, 90, 1690);
+
+    ctx.fillStyle = '#64748B';
+    ctx.font = 'bold 26px sans-serif';
+    ctx.fillText('gymaiq.vercel.app', 90, 1830);
+
+    canvas.toBlob(async (blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'gymaiq-story-9x16.png';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setShareNote('Downloaded 9:16 Story PNG.');
+      trackGymEvent('Progress Shared', { format: '9:16' });
       window.setTimeout(() => setShareNote(null), 2600);
     }, 'image/png');
   };
@@ -366,63 +565,80 @@ export const ProgressView: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      {/* HEADER + WEEKLY PROGRESS + SHARE MY WEEK */}
-      <section className="rounded-3xl bg-[#0C111B] dark:bg-[#151D2B] border border-white/10 text-[#F5F7FA] p-5 sm:p-6 shadow-xl">
+      {/* HEADER + KPI STRIP + SHARE / STORY EXPORT */}
+      <section className="rounded-3xl bg-[#0B0F17] dark:bg-[#151C28] border border-white/10 text-[#F4F7FA] p-5 sm:p-6 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#E11D48] flex items-center gap-1.5">
               <BarChart3 className="w-3.5 h-3.5" />
-              <span>Activity · Consistency · Milestones</span>
+              <span>Activity · Consistency · Personal Records</span>
             </div>
             <h1 className="font-display text-3xl sm:text-5xl font-extrabold uppercase leading-none mt-1">
               Progress
             </h1>
           </div>
 
-          <button
-            type="button"
-            onClick={handleShareWeek}
-            className="min-h-[44px] px-4 py-2 rounded-2xl bg-[#E11D48] hover:bg-[#a9193a] text-white text-xs font-extrabold flex items-center gap-2 cursor-pointer"
-          >
-            <Share2 className="w-4 h-4" />
-            <span>Share my week</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportStoryCard}
+              className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-[#151C28] dark:bg-[#0B0F17] border border-white/15 hover:border-[#C6F432] text-[#F4F7FA] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-4 h-4 text-[#C6F432]" />
+              <span>9:16 Story</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleShareWeek}
+              className="min-h-[44px] px-4 py-2 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold flex items-center gap-2 cursor-pointer"
+            >
+              <Share2 className="w-4 h-4" />
+              <span>Share Week</span>
+            </button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2.5 mt-4">
-          <div className="p-3 rounded-2xl bg-[#151D2B] dark:bg-[#0C111B] border border-white/10 text-center">
-            <div className="text-[10px] font-bold uppercase text-[#B5C1D0]">Sessions (7d)</div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-4">
+          <div className="p-3 rounded-2xl bg-[#151C28] dark:bg-[#0B0F17] border border-white/10 text-center">
+            <div className="text-[10px] font-bold uppercase text-[#94A3B8]">Sessions (7d)</div>
             <div
               className={`font-mono-tabular text-xl sm:text-2xl font-extrabold mt-0.5 ${
-                weeklyPct >= 100 ? 'text-[#C6F432]' : 'text-[#F5F7FA]'
+                weeklyPct >= 100 ? 'text-[#C6F432]' : 'text-[#F4F7FA]'
               }`}
             >
               {recent7Sessions}/{weeklyTarget}
             </div>
           </div>
-          <div className="p-3 rounded-2xl bg-[#151D2B] dark:bg-[#0C111B] border border-white/10 text-center">
-            <div className="text-[10px] font-bold uppercase text-[#B5C1D0]">Minutes (7d)</div>
-            <div className="font-mono-tabular text-xl sm:text-2xl font-extrabold text-[#F5F7FA] mt-0.5">
-              {recent7Minutes}m
+          <div className="p-3 rounded-2xl bg-[#151C28] dark:bg-[#0B0F17] border border-white/10 text-center">
+            <div className="text-[10px] font-bold uppercase text-[#94A3B8]">Total Workouts</div>
+            <div className="font-mono-tabular text-xl sm:text-2xl font-extrabold text-[#22D3EE] mt-0.5">
+              {safeWorkouts.length}
             </div>
           </div>
-          <div className="p-3 rounded-2xl bg-[#151D2B] dark:bg-[#0C111B] border border-white/10 text-center">
-            <div className="text-[10px] font-bold uppercase text-[#B5C1D0]">Streak</div>
-            <div className="font-mono-tabular text-xl sm:text-2xl font-extrabold text-[#E11D48] mt-0.5">
-              {streakDays}d
+          <div className="p-3 rounded-2xl bg-[#151C28] dark:bg-[#0B0F17] border border-white/10 text-center">
+            <div className="text-[10px] font-bold uppercase text-[#94A3B8]">Streak / Best</div>
+            <div className="font-mono-tabular text-xl sm:text-2xl font-extrabold text-[#FF9F43] mt-0.5">
+              {streakDays}d / {longestStreakDays}d
+            </div>
+          </div>
+          <div className="p-3 rounded-2xl bg-[#151C28] dark:bg-[#0B0F17] border border-white/10 text-center">
+            <div className="text-[10px] font-bold uppercase text-[#94A3B8]">Recorded Volume</div>
+            <div className="font-mono-tabular text-xl sm:text-2xl font-extrabold text-[#F4F7FA] mt-0.5">
+              {totalVolumeKg > 0 ? `${totalVolumeKg.toLocaleString()} kg` : `${recent7Minutes}m (7d)`}
             </div>
           </div>
         </div>
 
         {/* Weekly Completion Bar (#C6F432 strictly on completed progress) */}
         <div className="mt-4 space-y-1.5">
-          <div className="flex items-center justify-between text-[11px] font-bold text-[#B5C1D0]">
+          <div className="flex items-center justify-between text-[11px] font-bold text-[#94A3B8]">
             <span>Weekly Training Completion</span>
-            <span className={weeklyPct >= 100 ? 'text-[#C6F432]' : 'text-[#F5F7FA]'}>
+            <span className={weeklyPct >= 100 ? 'text-[#C6F432]' : 'text-[#F4F7FA]'}>
               {weeklyPct}%
             </span>
           </div>
-          <div className="w-full h-2 rounded-full bg-[#151D2B] dark:bg-[#0C111B] overflow-hidden">
+          <div className="w-full h-2 rounded-full bg-[#151C28] dark:bg-[#0B0F17] overflow-hidden">
             <div
               className="h-full bg-[#C6F432] rounded-full transition-all duration-300"
               style={{ width: `${weeklyPct}%` }}
@@ -557,18 +773,109 @@ export const ProgressView: React.FC = () => {
           </section>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="font-display text-xl font-bold uppercase">Workout Duration</h2>
-                <span className="text-[11px] font-bold text-[#4B5B70] dark:text-[#B5C1D0]">
-                  Last {chartWorkouts.length} sessions
+            {/* 30-Day Consistency Calendar */}
+            <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-xl font-bold uppercase">30-Day Consistency</h2>
+                <span className="text-[11px] font-bold text-[#4B5B70] dark:text-[#94A3B8]">
+                  {consistencyCalendar30.filter((d) => d.minutes > 0).length} active days
                 </span>
               </div>
 
-              {chartWorkouts.length === 0 ? (
-                <div className="h-48 rounded-2xl bg-[#F1F4F8] dark:bg-[#0C111B] flex flex-col items-center justify-center text-center p-5 space-y-2.5">
+              <div className="grid grid-cols-10 gap-1.5">
+                {consistencyCalendar30.map((d) => (
+                  <div
+                    key={d.dateStr}
+                    title={`${d.dateStr}: ${d.minutes > 0 ? `${d.minutes} min trained` : 'Rest / No log'}`}
+                    className={`h-8 rounded-lg flex items-center justify-center font-mono-tabular text-[10px] font-extrabold transition-colors ${
+                      d.minutes > 0
+                        ? 'bg-[#C6F432] text-[#0B0F17]'
+                        : 'bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#64748B]'
+                    } ${d.isToday ? 'ring-2 ring-[#E11D48]' : ''}`}
+                  >
+                    {d.dayNum}
+                  </div>
+                ))}
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-[#64748B]">
+                <span>Past 30 days</span>
+                <span className="flex items-center gap-3">
+                  <span className="flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 rounded-sm bg-[#C6F432]" /> Trained
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 rounded-sm border border-[#E11D48]" /> Today
+                  </span>
+                </span>
+              </div>
+            </section>
+
+            {/* Muscle-Group Distribution */}
+            <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-xl font-bold uppercase">Muscle Distribution</h2>
+                <span className="text-[11px] font-bold text-[#4B5B70] dark:text-[#94A3B8]">
+                  By completed sets
+                </span>
+              </div>
+
+              {muscleDistribution.length === 0 ? (
+                <div className="h-36 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex flex-col items-center justify-center text-center p-4 text-xs text-[#64748B]">
+                  Complete workouts to see your balanced muscle split here.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {muscleDistribution.slice(0, 5).map((item, idx) => {
+                    const colors = ['#E11D48', '#22D3EE', '#C6F432', '#FF9F43', '#A78BFA'];
+                    const barColor = colors[idx % colors.length];
+                    return (
+                      <div key={item.region} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs font-bold">
+                          <span className="text-[#0B0F17] dark:text-[#F4F7FA]">{item.region}</span>
+                          <span className="font-mono-tabular text-[#64748B] dark:text-[#94A3B8]">
+                            {item.sets} sets ({item.pct}%)
+                          </span>
+                        </div>
+                        <div className="w-full h-2 rounded-full bg-[#F4F7FA] dark:bg-[#0B0F17] overflow-hidden">
+                          <div
+                            className="h-full rounded-full"
+                            style={{ width: `${item.pct}%`, backgroundColor: barColor }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-xl font-bold uppercase">Workout Duration</h2>
+                <div className="flex items-center gap-1 p-0.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17]">
+                  {(['weekly', 'monthly'] as const).map((period) => (
+                    <button
+                      key={period}
+                      type="button"
+                      onClick={() => setChartPeriod(period)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold capitalize cursor-pointer ${
+                        chartPeriod === period
+                          ? 'bg-[#E11D48] text-white'
+                          : 'text-[#64748B] dark:text-[#94A3B8]'
+                      }`}
+                    >
+                      {period}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {safeWorkouts.length === 0 ? (
+                <div className="h-48 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex flex-col items-center justify-center text-center p-5 space-y-2.5">
                   <Dumbbell className="w-6 h-6 text-[#E11D48]" />
-                  <p className="text-xs text-[#4B5B70] dark:text-[#B5C1D0] max-w-xs">
+                  <p className="text-xs text-[#4B5B70] dark:text-[#94A3B8] max-w-xs">
                     Complete your first workout to track session minutes here.
                   </p>
                 </div>
@@ -581,10 +888,10 @@ export const ProgressView: React.FC = () => {
                       <YAxis tick={{ fontSize: 11, fill: theme === 'dark' ? '#94A3B8' : '#475569' }} />
                       <Tooltip
                         contentStyle={{
-                          backgroundColor: '#0C111B',
+                          backgroundColor: '#0B0F17',
                           borderColor: '#E11D48',
                           borderRadius: '12px',
-                          color: '#F8FAFC',
+                          color: '#F4F7FA',
                           fontSize: '12px',
                         }}
                       />
@@ -653,47 +960,125 @@ export const ProgressView: React.FC = () => {
             </section>
           </div>
 
-          <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 p-5 space-y-4">
+          {/* Exercise History & Personal Records Lookup */}
+          <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-2xl font-bold uppercase flex items-center gap-2">
+                <Trophy className="w-5 h-5 text-[#FF9F43]" />
+                <span>Exercise History &amp; PRs</span>
+              </h2>
+              {loggedExerciseOptions.length > 0 && (
+                <select
+                  aria-label="Select exercise history"
+                  value={activeLookupExerciseId}
+                  onChange={(e) => setSelectedHistoryExerciseId(e.target.value)}
+                  className="min-h-[40px] px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-xs font-extrabold"
+                >
+                  {loggedExerciseOptions.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {loggedExerciseOptions.length === 0 ? (
+              <div className="p-4 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs text-[#64748B] flex items-center gap-2">
+                <History className="w-4 h-4 text-[#22D3EE]" />
+                <span>Log workouts to track personal records and exercise-by-exercise history.</span>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {activeLookupPr && (
+                  <div className="p-3.5 rounded-2xl bg-[#C6F432]/15 border border-[#C6F432]/40 flex items-center justify-between gap-3 text-xs">
+                    <div>
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#4d7c0f] dark:text-[#C6F432]">
+                        Best Recorded Mark
+                      </div>
+                      <div className="font-display text-lg font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
+                        {activeLookupPr.name}
+                      </div>
+                    </div>
+                    <div className="text-right font-mono-tabular">
+                      <div className="text-base font-extrabold text-[#0B0F17] dark:text-[#C6F432]">
+                        {activeLookupPr.weightKg > 0
+                          ? `${activeLookupPr.weightKg} kg × ${activeLookupPr.reps}`
+                          : `${activeLookupPr.reps}${activeLookupPr.isHold ? 's hold' : ' reps'}`}
+                      </div>
+                      <div className="text-[10px] text-[#64748B]">{activeLookupPr.dateStr}</div>
+                    </div>
+                  </div>
+                )}
+
+                {exerciseLookupEntries.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {exerciseLookupEntries.map((entry, idx) => (
+                      <div
+                        key={`${entry.dateStr}-${idx}`}
+                        className="p-2.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold truncate">{entry.workoutTitle}</div>
+                          <div className="text-[10px] text-[#64748B]">{entry.dateStr}</div>
+                        </div>
+                        <div className="font-mono-tabular font-extrabold text-[#22D3EE] shrink-0">
+                          {entry.weightKg > 0 ? `${entry.weightKg} kg · ` : ''}
+                          {entry.setsCompleted}×{entry.repsPerSet}
+                          {entry.isHold ? 's' : ''}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-2xl font-bold uppercase flex items-center gap-2">
                 <Calendar className="w-5 h-5 text-[#E11D48]" />
                 <span>Workout History</span>
               </h2>
-              <span className="text-xs font-mono-tabular text-[#4B5B70] dark:text-[#B5C1D0]">
+              <span className="text-xs font-mono-tabular text-[#4B5B70] dark:text-[#94A3B8]">
                 {safeWorkouts.length} total
               </span>
             </div>
 
             {safeWorkouts.length === 0 ? (
-              <div className="p-6 rounded-2xl bg-[#F1F4F8] dark:bg-[#0C111B] text-center text-xs text-[#4B5B70] dark:text-[#B5C1D0]">
+              <div className="p-6 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-center text-xs text-[#4B5B70] dark:text-[#94A3B8]">
                 No completed workouts yet. Tap Quick Train or pick an exercise to record your first session.
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {safeWorkouts.map((w, idx) => (
-                  <button
-                    key={w.id || `${w.dateStr}-${idx}`}
-                    type="button"
-                    onClick={() => setReplayWorkout(w)}
-                    className="p-4 rounded-2xl bg-[#F1F4F8] dark:bg-[#0C111B] border border-black/[0.06] dark:border-white/10 hover:border-[#E11D48] text-left space-y-2 cursor-pointer transition-colors"
-                  >
-                    <div className="flex items-center justify-between text-[11px] font-bold">
-                      <span className="text-[#E11D48] uppercase">
-                        {w.dateStr} · {w.location || 'Gym'}
-                      </span>
-                      <span className="font-mono-tabular text-[#4B5B70] dark:text-[#B5C1D0]">
-                        {w.durationMinutes} min
-                      </span>
-                    </div>
-                    <div className="font-display text-xl font-bold uppercase leading-tight">
-                      {w.title}
-                    </div>
-                    <div className="flex items-center justify-between text-xs text-[#4B5B70] dark:text-[#B5C1D0]">
-                      <span>{Array.isArray(w.exercises) ? w.exercises.length : 0} exercises</span>
-                      <span className="text-[#E11D48] font-bold">Tap for Breakdown →</span>
-                    </div>
-                  </button>
-                ))}
+                {safeWorkouts.map((w, idx) => {
+                  const vol = computeWorkoutLogVolumeKg(w);
+                  return (
+                    <button
+                      key={w.id || `${w.dateStr}-${idx}`}
+                      type="button"
+                      onClick={() => setReplayWorkout(w)}
+                      className="p-4 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/[0.06] dark:border-white/10 hover:border-[#E11D48] text-left space-y-2 cursor-pointer transition-colors"
+                    >
+                      <div className="flex items-center justify-between text-[11px] font-bold">
+                        <span className="text-[#E11D48] uppercase">
+                          {w.dateStr} · {w.location || 'Gym'}
+                        </span>
+                        <span className="font-mono-tabular text-[#4B5B70] dark:text-[#94A3B8]">
+                          {w.durationMinutes} min{vol > 0 ? ` · ${vol.toLocaleString()} kg` : ''}
+                        </span>
+                      </div>
+                      <div className="font-display text-xl font-bold uppercase leading-tight">
+                        {w.title}
+                      </div>
+                      <div className="flex items-center justify-between text-xs text-[#4B5B70] dark:text-[#94A3B8]">
+                        <span>{Array.isArray(w.exercises) ? w.exercises.length : 0} exercises</span>
+                        <span className="text-[#E11D48] font-bold">Tap for Breakdown →</span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </section>

@@ -142,24 +142,24 @@ function getSharedEngine(): SharedStageEngine | null {
     scene.environment = envTexture;
     pmremGenerator.dispose();
 
-    const hemi = new THREE.HemisphereLight(0xf3f6fc, 0x1b2736, 1.0);
+    const hemi = new THREE.HemisphereLight(0xf4f7fa, 0x151c28, 1.0);
     scene.add(hemi);
 
     const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.85);
     keyLight.position.set(2.5, 4.4, 3.0);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xc91f46, 0.95);
+    const rimLight = new THREE.DirectionalLight(0xe11d48, 1.05);
     rimLight.position.set(-2.4, 2.3, -2.4);
     scene.add(rimLight);
 
-    const grid = new THREE.GridHelper(3.2, 12, 0x5c687d, 0x333d4f);
+    const grid = new THREE.GridHelper(3.2, 12, 0x475569, 0x1e293b);
     grid.position.y = 0.002;
     scene.add(grid);
 
     const floorGeo = new THREE.CircleGeometry(1.45, 40);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x1b2736,
+      color: 0x151c28,
       roughness: 0.72,
       metalness: 0.12,
     });
@@ -169,7 +169,7 @@ function getSharedEngine(): SharedStageEngine | null {
 
     const ringGeo = new THREE.RingGeometry(0.95, 1.01, 44);
     const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xc91f46,
+      color: 0xe11d48,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.85,
@@ -207,10 +207,10 @@ function getSharedEngine(): SharedStageEngine | null {
 
 function renderJobFrame(engine: SharedStageEngine, job: CardRenderJob, timeSec: number) {
   const isLight = job.theme === 'light';
-  const bgHex = isLight ? 0xf1f4f8 : 0x101722;
+  const bgHex = isLight ? 0xf4f7fa : 0x0b0f17;
   engine.scene.background = new THREE.Color(bgHex);
-  engine.floorMat.color.setHex(isLight ? 0xdde5ef : 0x1b2736);
-  engine.ringMat.color.setHex(0xc91f46);
+  engine.floorMat.color.setHex(isLight ? 0xe2e8f0 : 0x151c28);
+  engine.ringMat.color.setHex(0xe11d48);
 
   engine.rigLight.root.visible = isLight;
   engine.rigDark.root.visible = !isLight;
@@ -352,12 +352,12 @@ export const InlineExerciseDemo3D: React.FC<InlineExerciseDemo3DProps> = ({
   return (
     <div ref={wrapperRef} className="flex flex-col gap-1.5 select-none shrink-0">
       <div
-        className={`relative ${heightClass} rounded-xl overflow-hidden bg-[#F1F4F8] dark:bg-[#101722] border border-black/[0.06] dark:border-white/[0.08]`}
+        className={`relative ${heightClass} rounded-xl overflow-hidden bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/[0.06] dark:border-white/[0.08]`}
       >
         {fallback ? (
           <div className="w-full h-full flex flex-col items-center justify-center p-2 text-center">
-            <div className="text-[11px] font-bold text-[#C91F46]">3D Demo</div>
-            <div className="text-[10px] text-[#4B5B70] dark:text-[#B5C1D0] mt-0.5 line-clamp-2">
+            <div className="text-[11px] font-bold text-[#E11D48]">3D Demo</div>
+            <div className="text-[10px] text-[#475569] dark:text-[#94A3B8] mt-0.5 line-clamp-2">
               {visualCue || 'Control form'}
             </div>
           </div>
@@ -375,9 +375,9 @@ export const InlineExerciseDemo3D: React.FC<InlineExerciseDemo3DProps> = ({
           <button
             type="button"
             onClick={() => setIsPlaying((p) => !p)}
-            className="min-h-[36px] px-3 py-1 rounded-lg bg-[#FFFFFF] dark:bg-[#101722] text-[#142131] dark:text-[#F5F7FA] border border-black/10 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[36px] px-3 py-1 rounded-lg bg-[#FFFFFF] dark:bg-[#151C28] text-[#142131] dark:text-[#F4F7FA] border border-black/10 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
           >
-            {isPlaying ? <Pause className="w-3.5 h-3.5 text-[#C91F46]" /> : <Play className="w-3.5 h-3.5 text-[#C91F46]" />}
+            {isPlaying ? <Pause className="w-3.5 h-3.5 text-[#E11D48]" /> : <Play className="w-3.5 h-3.5 text-[#E11D48]" />}
             <span>{isPlaying ? 'Pause' : 'Play'}</span>
           </button>
         </div>

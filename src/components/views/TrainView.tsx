@@ -1,16 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { EXERCISES } from '../../data/exercises';
 import { lookupExerciseById, useGym } from '../../context/GymContext';
-import { DifficultyLevel, MuscleRegion } from '../../types/gym';
+import { DifficultyLevel, MuscleRegion, WorkoutLog } from '../../types/gym';
 import { ExerciseStage3D } from '../three/ExerciseStage3D';
 import { ExercisePanelCard } from '../ExercisePanelCard';
 import { EquipmentScannerPanel } from '../EquipmentScannerPanel';
 import {
+  computeWorkoutLogVolumeKg,
   ELEVEN_MUSCLE_REGIONS,
   estimateSetDurationSeconds,
   formatExercisePrescription,
   generateQuickDurationWorkout,
+  getSmartProgressionHint,
   isHoldLikeExercise,
+  isZeroEquipmentExercise,
   matchesEquipmentRequirements,
   matchesMuscleRegion,
 } from '../../utils/fitnessMath';
@@ -24,24 +27,31 @@ import {
   AlertCircle,
   ArrowLeft,
   Award,
+  Bookmark,
   Camera,
   Check,
   ChevronLeft,
   ChevronRight,
   Clock,
   Dumbbell,
+  Flame,
+  History,
   Home,
   Loader2,
+  Minus,
   Pause,
   Play,
+  Plus,
   RotateCcw,
   Search,
+  Share2,
   SkipForward,
   SlidersHorizontal,
   Sparkles,
   SunMedium,
   Timer,
   Trash2,
+  Trophy,
   Volume2,
   VolumeX,
   X,
@@ -50,33 +60,41 @@ import {
 
 const EQUIPMENT_GROUPS: Array<{ label: string; items: string[]; isCardio?: boolean }> = [
   {
-    label: 'Free weights',
-    items: ['Barbell', 'Dumbbells', 'Kettlebells'],
+    label: 'Bodyweight',
+    items: ['Bodyweight', 'Pull-up bar'],
   },
   {
-    label: 'Benches and racks',
+    label: 'Dumbbells',
+    items: ['Dumbbells'],
+  },
+  {
+    label: 'Barbells',
+    items: ['Barbell'],
+  },
+  {
+    label: 'Resistance Bands',
+    items: ['Resistance bands'],
+  },
+  {
+    label: 'Benches',
     items: ['Bench'],
   },
   {
-    label: 'Cable machines',
+    label: 'Cable Machines',
     items: ['Cable machine', 'Lat pulldown machine'],
   },
   {
-    label: 'Strength machines',
+    label: 'Gym Machines',
     items: ['Smith machine', 'Leg press'],
   },
   {
-    label: 'Bodyweight stations',
-    items: ['Pull-up bar', 'Bodyweight'],
-  },
-  {
-    label: 'Resistance equipment',
-    items: ['Resistance bands', 'Hand gripper'],
-  },
-  {
-    label: 'Cardio equipment',
+    label: 'Cardio Equipment',
     items: ['Treadmill', 'Stationary Bike', 'Rowing Machine'],
     isCardio: true,
+  },
+  {
+    label: 'Other Equipment',
+    items: ['Kettlebells', 'Hand gripper'],
   },
 ];
 
@@ -113,6 +131,8 @@ export const TrainView: React.FC = () => {
     voiceCoachEnabled,
     setVoiceCoachEnabled,
     coachGender,
+    workoutHistory,
+    recentlyViewedExerciseIds,
     openCoachWithPrompt,
     setActiveSection,
     showToast,
@@ -120,6 +140,7 @@ export const TrainView: React.FC = () => {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [difficultyFilter, setDifficultyFilter] = useState<'All' | DifficultyLevel>('All');
+  const [libraryScope, setLibraryScope] = useState<'all' | 'saved' | 'recent'>('all');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [gearModalOpen, setGearModalOpen] = useState(false);
 
@@ -138,8 +159,13 @@ export const TrainView: React.FC = () => {
   const [holdRemaining, setHoldRemaining] = useState<number>(0);
   const [holdRunning, setHoldRunning] = useState<boolean>(false);
 
-  // Custom Finish Workout Confirmation Modal
+  // Custom Finish Workout Confirmation Modal & Post-Workout Summary Modal
   const [finishModalOpen, setFinishModalOpen] = useState<boolean>(false);
+  const [completionSummaryModal, setCompletionSummaryModal] = useState<{
+    log: WorkoutLog;
+    newPrs: string[];
+    earnedXp: number;
+  } | null>(null);
 
   // Screen Wake Lock State
   const [wakeLockSupported] = useState<boolean>(
@@ -183,6 +209,16 @@ export const TrainView: React.FC = () => {
       return false;
     });
   }, [finishModalOpen, registerBackDismissHandler]);
+
+  useEffect(() => {
+    return registerBackDismissHandler('train-completion-summary-modal', () => {
+      if (completionSummaryModal) {
+        setCompletionSummaryModal(null);
+        return true;
+      }
+      return false;
+    });
+  }, [completionSummaryModal, registerBackDismissHandler]);
 
   // Clean up Wake Lock on unmount or leaving live workout
   useEffect(() => {
@@ -316,9 +352,22 @@ export const TrainView: React.FC = () => {
   const activeFilterCount =
     (searchQuery.trim() ? 1 : 0) + (difficultyFilter !== 'All' ? 1 : 0);
 
+  const savedIdsSet = useMemo(
+    () => new Set(Array.isArray(profile.savedExerciseIds) ? profile.savedExerciseIds : []),
+    [profile.savedExerciseIds]
+  );
+
+  const recentRankMap = useMemo(() => {
+    const m = new Map<string, number>();
+    recentlyViewedExerciseIds.forEach((id, idx) => m.set(id, idx));
+    return m;
+  }, [recentlyViewedExerciseIds]);
+
   const filteredExercises = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return EXERCISES.filter((ex) => {
+    const list = EXERCISES.filter((ex) => {
+      if (libraryScope === 'saved' && !savedIdsSet.has(ex.id)) return false;
+      if (libraryScope === 'recent' && !recentRankMap.has(ex.id)) return false;
       if (!matchesEquipmentRequirements(ex, activeStrengthGear, trainLocation)) return false;
       if (selectedMuscleRegion !== 'All' && !matchesMuscleRegion(ex, selectedMuscleRegion)) return false;
       if (difficultyFilter !== 'All' && ex.difficulty !== difficultyFilter) return false;
@@ -329,7 +378,20 @@ export const TrainView: React.FC = () => {
         ex.equipment.some((eq) => eq.toLowerCase().includes(q))
       );
     });
-  }, [trainLocation, activeStrengthGear, selectedMuscleRegion, difficultyFilter, searchQuery]);
+    if (libraryScope === 'recent') {
+      return [...list].sort((a, b) => (recentRankMap.get(a.id) ?? 999) - (recentRankMap.get(b.id) ?? 999));
+    }
+    return list;
+  }, [
+    libraryScope,
+    savedIdsSet,
+    recentRankMap,
+    trainLocation,
+    activeStrengthGear,
+    selectedMuscleRegion,
+    difficultyFilter,
+    searchQuery,
+  ]);
 
   const quickWorkoutPreview = useMemo(
     () =>
@@ -421,15 +483,26 @@ export const TrainView: React.FC = () => {
 
   const handleAddRestSeconds = (extraSec: number) => {
     if (restPaused) {
-      const next = (pausedRestRemainingSec || 0) + extraSec;
+      const next = Math.max(10, (pausedRestRemainingSec || 0) + extraSec);
       setPausedRestRemainingSec(next);
       return;
     }
     if (restActive) {
-      setRestTimer(restRemaining + extraSec);
+      setRestTimer(Math.max(10, restRemaining + extraSec));
       return;
     }
-    handleStartOrPauseRest((currentLiveItem?.restSeconds || 45) + extraSec);
+    handleStartOrPauseRest(Math.max(10, (currentLiveItem?.restSeconds || 45) + extraSec));
+  };
+
+  const handleAdjustCurrentWeight = (deltaKg: number) => {
+    if (!currentLiveItem) return;
+    const nextWeight = Math.max(0, Math.round(((currentLiveItem.weightKg || 0) + deltaKg) * 2) / 2);
+    updateActiveWorkout((prev) => ({
+      ...prev,
+      exercises: prev.exercises.map((item, idx) =>
+        idx === currentIndex ? { ...item, weightKg: nextWeight } : item
+      ),
+    }));
   };
 
   const handleToggleCompletedSet = (setNumber: number) => {
@@ -489,11 +562,29 @@ export const TrainView: React.FC = () => {
         playTimerBeep(980, 220);
         triggerHaptic([60, 50, 90]);
         speakCue(COMPLETION_GREETING, voiceCoachEnabled, coachGender);
-        showToast(COMPLETION_GREETING);
+        setCompletionSummaryModal(result);
       }
       setTrainSubMode('exercises', { pushHistory: false });
     } finally {
       setSavingWorkout(false);
+    }
+  };
+
+  const handleShareWorkoutSummary = async () => {
+    if (!completionSummaryModal) return;
+    const { log, newPrs } = completionSummaryModal;
+    const vol = computeWorkoutLogVolumeKg(log);
+    const lines = [
+      `GYMAIQ Workout Complete — ${log.title}`,
+      `Duration: ${log.durationMinutes} min · ${log.totalSets} sets · ~${log.estimatedCalories} kcal`,
+      vol > 0 ? `Recorded Volume: ${vol.toLocaleString()} kg` : '',
+      newPrs.length > 0 ? `New PRs: ${newPrs.join(', ')}` : '',
+    ].filter(Boolean);
+    try {
+      await navigator.clipboard?.writeText(lines.join('\n'));
+      showToast('Workout summary copied to clipboard.');
+    } catch {
+      showToast('Summary ready in Progress.');
     }
   };
 
@@ -568,6 +659,18 @@ export const TrainView: React.FC = () => {
   const liveTotalSets = Math.max(1, currentLiveItem?.sets || 3);
   const nextSetNum = Math.min(liveTotalSets, liveSetsDone + 1);
   const allCurrentSetsDone = liveSetsDone >= liveTotalSets;
+  const nextLiveItem = hasNextExercise ? liveExercises[currentIndex + 1] : null;
+  const progressionHint = currentLiveItem
+    ? getSmartProgressionHint(
+        currentLiveItem.exerciseId,
+        currentLiveItem.reps || 10,
+        workoutHistory,
+        profile.personalRecords
+      )
+    : null;
+  const currentIsBodyweightMove = currentCatalogExercise
+    ? isZeroEquipmentExercise(currentCatalogExercise)
+    : activeWorkout?.location === 'Home';
 
   return (
     <div className="space-y-4">
@@ -677,7 +780,7 @@ export const TrainView: React.FC = () => {
             </button>
           </div>
 
-          {/* Step 2: Compact Muscle Selector + Collapsed Filters Toggle */}
+          {/* Step 2: Compact Muscle Selector + Saved/Recent Quick Chips + Filters Toggle */}
           <div className="flex items-center gap-2">
             <div className="flex-1 min-w-0">
               <label htmlFor="train-muscle-filter" className="sr-only">
@@ -687,7 +790,7 @@ export const TrainView: React.FC = () => {
                 id="train-muscle-filter"
                 value={selectedMuscleRegion}
                 onChange={(e) => setSelectedMuscleRegion(e.target.value as MuscleRegion | 'All')}
-                className="w-full min-h-[44px] px-3.5 rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] text-xs font-extrabold text-[#101828] dark:text-[#F5F7FA]"
+                className="w-full min-h-[44px] px-3.5 rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] text-xs font-extrabold text-[#0B0F17] dark:text-[#F4F7FA]"
               >
                 <option value="All">All muscles</option>
                 {ELEVEN_MUSCLE_REGIONS.map((region) => (
@@ -705,11 +808,50 @@ export const TrainView: React.FC = () => {
               className={`min-h-[44px] px-3.5 rounded-2xl border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors ${
                 filtersOpen || activeFilterCount > 0
                   ? 'bg-[#E11D48] border-[#E11D48] text-white'
-                  : 'bg-[#FFFFFF] dark:bg-[#151D2B] border-black/[0.08] dark:border-white/[0.08] text-[#101828] dark:text-[#F5F7FA]'
+                  : 'bg-[#FFFFFF] dark:bg-[#151C28] border-black/[0.08] dark:border-white/[0.08] text-[#0B0F17] dark:text-[#F4F7FA]'
               }`}
             >
               <SlidersHorizontal className="w-4 h-4" />
               <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+            </button>
+          </div>
+
+          {/* All / Saved / Recently Viewed Scope Chips */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setLibraryScope('all')}
+              className={`min-h-[38px] px-3 py-1 rounded-xl text-xs font-extrabold cursor-pointer border transition-colors ${
+                libraryScope === 'all'
+                  ? 'bg-[#0B0F17] dark:bg-[#F4F7FA] text-[#F4F7FA] dark:text-[#0B0F17] border-transparent'
+                  : 'bg-[#FFFFFF] dark:bg-[#151C28] border-black/[0.08] dark:border-white/[0.08] text-[#475569] dark:text-[#94A3B8]'
+              }`}
+            >
+              All ({EXERCISES.length - 1})
+            </button>
+            <button
+              type="button"
+              onClick={() => setLibraryScope('saved')}
+              className={`min-h-[38px] px-3 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer border transition-colors ${
+                libraryScope === 'saved'
+                  ? 'bg-[#C6F432] text-[#0B0F17] border-[#C6F432]'
+                  : 'bg-[#FFFFFF] dark:bg-[#151C28] border-black/[0.08] dark:border-white/[0.08] text-[#475569] dark:text-[#94A3B8]'
+              }`}
+            >
+              <Bookmark className="w-3.5 h-3.5" />
+              <span>Saved ({savedIdsSet.size})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setLibraryScope('recent')}
+              className={`min-h-[38px] px-3 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer border transition-colors ${
+                libraryScope === 'recent'
+                  ? 'bg-[#22D3EE] text-[#0B0F17] border-[#22D3EE]'
+                  : 'bg-[#FFFFFF] dark:bg-[#151C28] border-black/[0.08] dark:border-white/[0.08] text-[#475569] dark:text-[#94A3B8]'
+              }`}
+            >
+              <History className="w-3.5 h-3.5" />
+              <span>Recent ({recentRankMap.size})</span>
             </button>
           </div>
 
@@ -846,6 +988,7 @@ export const TrainView: React.FC = () => {
                   onClick={() => {
                     setSelectedMuscleRegion('All');
                     setDifficultyFilter('All');
+                    setLibraryScope('all');
                     setSearchQuery('');
                     if (trainLocation === 'Gym') setScannedEquipment([]);
                   }}
@@ -872,18 +1015,18 @@ export const TrainView: React.FC = () => {
 
       {/* ==================== 2. QUICK TRAIN (10 | 20 | 30 | 40 MIN) ==================== */}
       {trainSubMode === 'quick' && (
-        <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-6 space-y-4">
+        <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#FF8A34]">
+              <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#FF9F43]">
                 Quick Session Builder
               </div>
-              <h2 className="font-display text-2xl sm:text-3xl font-extrabold uppercase mt-0.5 text-[#101828] dark:text-[#F5F7FA]">
+              <h2 className="font-display text-2xl sm:text-3xl font-extrabold uppercase mt-0.5 text-[#0B0F17] dark:text-[#F4F7FA]">
                 {quickWorkoutPreview.title}
               </h2>
               <p className="text-xs text-[#475569] dark:text-[#94A3B8] font-mono-tabular">
-                ~{quickWorkoutPreview.estimatedMinutes} min · {quickWorkoutPreview.exercises.length} exercises ·{' '}
-                {trainLocation}
+                ~{quickWorkoutPreview.estimatedMinutes} min · {quickWorkoutPreview.exercises.length} exercises · ~
+                {quickWorkoutPreview.estimatedCalories} kcal est. · {trainLocation}
               </p>
             </div>
 
@@ -1122,16 +1265,16 @@ export const TrainView: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Right Column (Desktop) / Below Stage (Mobile): Prescription, Hold Timer, Set Tracking, Rest Timer, Primary CTA */}
-                <div className="lg:col-span-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-4">
+                {/* Right Column (Desktop) / Below Stage (Mobile): Prescription, Progression Hint, Weight Stepper, Hold Timer, Set Tracking, Rest Timer, Next Up */}
+                <div className="lg:col-span-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-4">
                   <div>
                     <div className="text-xs font-bold uppercase tracking-wider text-[#E11D48]">
                       {currentLiveItem.targetMuscle.replace(/_/g, ' ')}
                     </div>
-                    <h2 className="font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-tight mt-0.5 text-[#101828] dark:text-[#F5F7FA]">
+                    <h2 className="font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-tight mt-0.5 text-[#0B0F17] dark:text-[#F4F7FA]">
                       {currentLiveItem.name}
                     </h2>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold text-[#101828] dark:text-[#F5F7FA] font-mono-tabular">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold text-[#0B0F17] dark:text-[#F4F7FA] font-mono-tabular">
                       <span>{prescriptionLabel}</span>
                       <span className="text-[#475569] dark:text-[#94A3B8]">·</span>
                       <span className="text-[#475569] dark:text-[#94A3B8]">
@@ -1141,6 +1284,43 @@ export const TrainView: React.FC = () => {
                       <span className="text-[#475569] dark:text-[#94A3B8]">~{estWorkSecPerSet}s/set</span>
                     </div>
                   </div>
+
+                  {/* Previous Performance Hint + Working Load Stepper */}
+                  {(progressionHint || !currentIsBodyweightMove) && (
+                    <div className="rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/[0.06] dark:border-white/10 p-3 flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#22D3EE]">
+                          {progressionHint ? 'Previous Performance' : 'Working Load'}
+                        </div>
+                        <div className="text-xs font-semibold text-[#0B0F17] dark:text-[#F4F7FA] truncate">
+                          {progressionHint ? progressionHint.label : 'Track load in kg to log training volume'}
+                        </div>
+                      </div>
+                      {!currentIsBodyweightMove && (
+                        <div className="flex items-center gap-1 font-mono-tabular shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleAdjustCurrentWeight(-2.5)}
+                            aria-label="Decrease weight 2.5 kg"
+                            className="min-h-[38px] min-w-[38px] rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/10 flex items-center justify-center cursor-pointer"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <span className="min-w-[60px] text-center text-xs font-extrabold text-[#0B0F17] dark:text-[#F4F7FA]">
+                            {currentLiveItem.weightKg || 0} kg
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleAdjustCurrentWeight(2.5)}
+                            aria-label="Increase weight 2.5 kg"
+                            className="min-h-[38px] min-w-[38px] rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/10 flex items-center justify-center cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Dedicated Hold Countdown Timer for Isometric/Plank Holds */}
                   {currentIsHold && (
@@ -1246,88 +1426,141 @@ export const TrainView: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Running / Paused Rest Timer (Preserves remaining seconds on Pause) */}
-                  <div className="rounded-2xl bg-[#F1F5F9] dark:bg-[#0C111B] border border-black/[0.06] dark:border-white/10 p-3.5 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="relative w-12 h-12 flex items-center justify-center shrink-0">
-                        <svg className="w-12 h-12 -rotate-90" viewBox="0 0 56 56">
-                          <circle
-                            cx="28"
-                            cy="28"
-                            r={ringR}
-                            stroke="currentColor"
-                            strokeWidth="4"
-                            fill="none"
-                            className="text-black/10 dark:text-white/10"
+                  {/* Running / Paused Rest Timer (Preserves remaining seconds + -15s/+15s + Presets) */}
+                  <div className="rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/[0.06] dark:border-white/10 p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="relative w-12 h-12 flex items-center justify-center shrink-0">
+                          <svg className="w-12 h-12 -rotate-90" viewBox="0 0 56 56">
+                            <circle
+                              cx="28"
+                              cy="28"
+                              r={ringR}
+                              stroke="currentColor"
+                              strokeWidth="4"
+                              fill="none"
+                              className="text-black/10 dark:text-white/10"
+                            />
+                            <circle
+                              cx="28"
+                              cy="28"
+                              r={ringR}
+                              stroke={restActive ? '#C6F432' : restPaused ? '#FF9F43' : '#E11D48'}
+                              strokeWidth="4"
+                              fill="none"
+                              strokeLinecap="round"
+                              strokeDasharray={ringCirc}
+                              strokeDashoffset={ringOffset}
+                            />
+                          </svg>
+                          <Clock
+                            className={`w-4 h-4 absolute ${
+                              restActive ? 'text-[#C6F432]' : restPaused ? 'text-[#FF9F43]' : 'text-[#E11D48]'
+                            }`}
                           />
-                          <circle
-                            cx="28"
-                            cy="28"
-                            r={ringR}
-                            stroke={restActive ? '#C6F432' : restPaused ? '#FF8A34' : '#E11D48'}
-                            strokeWidth="4"
-                            fill="none"
-                            strokeLinecap="round"
-                            strokeDasharray={ringCirc}
-                            strokeDashoffset={ringOffset}
-                          />
-                        </svg>
-                        <Clock
-                          className={`w-4 h-4 absolute ${
-                            restActive ? 'text-[#C6F432]' : restPaused ? 'text-[#FF8A34]' : 'text-[#E11D48]'
-                          }`}
-                        />
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">
+                            {restActive ? 'Resting' : restPaused ? 'Rest Paused' : 'Rest Timer'}
+                          </div>
+                          <div
+                            className={`font-mono-tabular text-2xl font-extrabold leading-none ${
+                              restActive
+                                ? 'text-[#C6F432]'
+                                : restPaused
+                                  ? 'text-[#FF9F43]'
+                                  : 'text-[#0B0F17] dark:text-[#F4F7FA]'
+                            }`}
+                          >
+                            {String(Math.floor(displayedRestSeconds / 60)).padStart(2, '0')}:
+                            {String(displayedRestSeconds % 60).padStart(2, '0')}
+                          </div>
+                        </div>
                       </div>
-                      <div>
-                        <div className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">
-                          {restActive ? 'Resting' : restPaused ? 'Rest Paused' : 'Rest Timer'}
-                        </div>
-                        <div
-                          className={`font-mono-tabular text-2xl font-extrabold leading-none ${
-                            restActive
-                              ? 'text-[#C6F432]'
-                              : restPaused
-                                ? 'text-[#FF8A34]'
-                                : 'text-[#101828] dark:text-[#F5F7FA]'
-                          }`}
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleStartOrPauseRest()}
+                          className="min-h-[44px] px-3 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold cursor-pointer"
                         >
-                          {String(Math.floor(displayedRestSeconds / 60)).padStart(2, '0')}:
-                          {String(displayedRestSeconds % 60).padStart(2, '0')}
-                        </div>
+                          {restActive ? 'Pause' : restPaused ? 'Resume' : 'Start Rest'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleAddRestSeconds(-15)}
+                          className="min-h-[44px] px-2.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] text-xs font-bold cursor-pointer"
+                        >
+                          -15s
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleAddRestSeconds(15)}
+                          className="min-h-[44px] px-2.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] text-xs font-bold cursor-pointer"
+                        >
+                          +15s
+                        </button>
+                        {(restActive || restPaused) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPausedRestRemainingSec(null);
+                              setRestTimer(null);
+                              setRestRemaining(0);
+                            }}
+                            aria-label="Skip rest timer"
+                            className="min-h-[44px] min-w-[44px] rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] text-xs font-bold flex items-center justify-center cursor-pointer"
+                          >
+                            <SkipForward className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleStartOrPauseRest()}
-                        className="min-h-[44px] px-3 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold cursor-pointer"
-                      >
-                        {restActive ? 'Pause' : restPaused ? 'Resume' : 'Start Rest'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleAddRestSeconds(15)}
-                        className="min-h-[44px] px-2.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151D2B] text-xs font-bold cursor-pointer"
-                      >
-                        +15s
-                      </button>
-                      {(restActive || restPaused) && (
+                    <div className="flex items-center gap-1.5 pt-1 border-t border-black/[0.06] dark:border-white/[0.06]">
+                      <span className="text-[10px] font-bold uppercase text-[#64748B] mr-1">Presets:</span>
+                      {[30, 60, 90].map((sec) => (
                         <button
+                          key={sec}
                           type="button"
-                          onClick={() => {
-                            setPausedRestRemainingSec(null);
-                            setRestTimer(null);
-                            setRestRemaining(0);
-                          }}
-                          aria-label="Skip rest timer"
-                          className="min-h-[44px] min-w-[44px] rounded-xl bg-[#FFFFFF] dark:bg-[#151D2B] text-xs font-bold flex items-center justify-center cursor-pointer"
+                          onClick={() => handleStartOrPauseRest(sec)}
+                          className="min-h-[32px] px-2.5 rounded-lg bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.06] dark:border-white/10 text-[11px] font-mono-tabular font-bold text-[#0B0F17] dark:text-[#F4F7FA] hover:border-[#E11D48] cursor-pointer"
                         >
-                          <SkipForward className="w-3.5 h-3.5" />
+                          {sec}s
                         </button>
-                      )}
+                      ))}
                     </div>
                   </div>
+
+                  {/* Next Exercise Preview */}
+                  {nextLiveItem && (
+                    <div className="rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/[0.06] dark:border-white/10 p-3 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#64748B]">
+                          Up Next ({currentIndex + 2}/{liveExercises.length})
+                        </div>
+                        <div className="text-xs font-bold text-[#0B0F17] dark:text-[#F4F7FA] truncate">
+                          {nextLiveItem.name} · {nextLiveItem.sets}×{nextLiveItem.reps}
+                          {nextLiveItem.isHoldExercise || nextLiveItem.movementType === 'hold' ? 's' : ''}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPausedRestRemainingSec(null);
+                          setRestTimer(null);
+                          setRestRemaining(0);
+                          updateActiveWorkout((prev) => ({
+                            ...prev,
+                            currentIndex: Math.min(prev.exercises.length - 1, currentIndex + 1),
+                          }));
+                        }}
+                        className="min-h-[36px] px-2.5 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/10 text-[11px] font-extrabold text-[#E11D48] shrink-0 cursor-pointer"
+                      >
+                        Jump Next
+                      </button>
+                    </div>
+                  )}
 
                   {/* Quieter Prev + Ask Coach + Discard */}
                   <div className="flex items-center justify-between gap-2 pt-2 border-t border-black/[0.07] dark:border-white/[0.08]">
@@ -1340,7 +1573,7 @@ export const TrainView: React.FC = () => {
                           currentIndex: Math.max(0, currentIndex - 1),
                         }))
                       }
-                      className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] disabled:opacity-40 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                      className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] disabled:opacity-40 text-xs font-bold flex items-center gap-1 cursor-pointer"
                     >
                       <ChevronLeft className="w-4 h-4" />
                       <span>Previous</span>
@@ -1354,7 +1587,7 @@ export const TrainView: React.FC = () => {
                           currentLiveItem
                         )
                       }
-                      className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                     >
                       <Sparkles className="w-3.5 h-3.5 text-[#22D3EE]" />
                       <span>Ask Coach</span>
@@ -1364,7 +1597,7 @@ export const TrainView: React.FC = () => {
                       type="button"
                       onClick={() => setFinishModalOpen(true)}
                       aria-label="End or discard workout"
-                      className="min-h-[44px] min-w-[44px] rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] hover:text-[#E11D48] flex items-center justify-center cursor-pointer"
+                      className="min-h-[44px] min-w-[44px] rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] hover:text-[#E11D48] flex items-center justify-center cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -1462,22 +1695,140 @@ export const TrainView: React.FC = () => {
         </div>
       )}
 
-      {/* 7-GROUP EQUIPMENT BOTTOM SHEET (GYM MODE) */}
+      {/* POST-WORKOUT COMPLETION SUMMARY MODAL */}
+      {completionSummaryModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setCompletionSummaryModal(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/15 p-5 pb-safe space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-[#C6F432] text-[#0B0F17] flex items-center justify-center shrink-0">
+                  <Trophy className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#C6F432]">
+                    Session Saved · +{completionSummaryModal.earnedXp} XP
+                  </div>
+                  <h2 className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
+                    Workout Complete
+                  </h2>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCompletionSummaryModal(null)}
+                aria-label="Close workout summary"
+                className="min-h-[40px] min-w-[40px] rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="text-xs font-semibold text-[#475569] dark:text-[#94A3B8]">
+              {completionSummaryModal.log.title}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="p-3 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17]">
+                <div className="text-[10px] font-bold uppercase text-[#64748B]">Duration</div>
+                <div className="font-mono-tabular text-xl font-extrabold text-[#0B0F17] dark:text-[#F4F7FA]">
+                  {completionSummaryModal.log.durationMinutes} min
+                </div>
+              </div>
+              <div className="p-3 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17]">
+                <div className="text-[10px] font-bold uppercase text-[#64748B]">Total Sets</div>
+                <div className="font-mono-tabular text-xl font-extrabold text-[#0B0F17] dark:text-[#F4F7FA]">
+                  {completionSummaryModal.log.totalSets} sets
+                </div>
+              </div>
+              <div className="p-3 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17]">
+                <div className="text-[10px] font-bold uppercase text-[#64748B]">Recorded Volume</div>
+                <div className="font-mono-tabular text-xl font-extrabold text-[#22D3EE]">
+                  {computeWorkoutLogVolumeKg(completionSummaryModal.log) > 0
+                    ? `${computeWorkoutLogVolumeKg(completionSummaryModal.log).toLocaleString()} kg`
+                    : 'Bodyweight'}
+                </div>
+              </div>
+              <div className="p-3 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17]">
+                <div className="text-[10px] font-bold uppercase text-[#64748B]">Est. Burn</div>
+                <div className="font-mono-tabular text-xl font-extrabold text-[#FF9F43] flex items-center gap-1">
+                  <Flame className="w-4 h-4" />
+                  <span>~{completionSummaryModal.log.estimatedCalories} kcal</span>
+                </div>
+              </div>
+            </div>
+
+            {completionSummaryModal.newPrs.length > 0 && (
+              <div className="p-3 rounded-2xl bg-[#C6F432]/15 border border-[#C6F432]/40 space-y-1.5">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#4d7c0f] dark:text-[#C6F432]">
+                  New Personal Records Hit
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {completionSummaryModal.newPrs.map((prName) => (
+                    <span
+                      key={prName}
+                      className="px-2.5 py-1 rounded-lg bg-[#C6F432] text-[#0B0F17] text-[11px] font-extrabold"
+                    >
+                      {prName}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => void handleShareWorkoutSummary()}
+                className="min-h-[44px] rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-extrabold text-[#0B0F17] dark:text-[#F4F7FA] flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Share2 className="w-4 h-4" />
+                <span>Share Summary</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCompletionSummaryModal(null);
+                  setActiveSection('progress');
+                }}
+                className="min-h-[44px] rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-extrabold text-[#22D3EE] cursor-pointer"
+              >
+                View Progress
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setCompletionSummaryModal(null)}
+              className="w-full min-h-[48px] rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 9-CATEGORY EQUIPMENT BOTTOM SHEET (GYM MODE) */}
       {gearModalOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setGearModalOpen(false)}
         >
           <div
-            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/10 dark:border-white/15 p-5 pb-safe space-y-4 max-h-[88vh] overflow-y-auto"
+            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/15 p-5 pb-safe space-y-4 max-h-[88vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#E11D48]">
-                  Gym Equipment (7 Categories)
+                  Gym Equipment (9 Categories)
                 </div>
-                <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F5F7FA]">
+                <h2 className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
                   Select Available Gear
                 </h2>
                 <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-0.5">
@@ -1490,7 +1841,7 @@ export const TrainView: React.FC = () => {
                 type="button"
                 onClick={() => setGearModalOpen(false)}
                 aria-label="Close equipment picker"
-                className="min-h-[44px] min-w-[44px] rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] flex items-center justify-center cursor-pointer"
+                className="min-h-[44px] min-w-[44px] rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-center cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1516,9 +1867,9 @@ export const TrainView: React.FC = () => {
                           className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-1.5 text-left cursor-pointer transition-colors ${
                             active
                               ? group.isCardio
-                                ? 'bg-[#22D3EE] text-[#0C111B]'
+                                ? 'bg-[#22D3EE] text-[#0B0F17]'
                                 : 'bg-[#E11D48] text-white'
-                              : 'bg-[#F1F5F9] dark:bg-[#0C111B] text-[#101828] dark:text-[#F5F7FA]'
+                              : 'bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#0B0F17] dark:text-[#F4F7FA]'
                           }`}
                         >
                           <span className="leading-tight">{eq}</span>
@@ -1535,7 +1886,7 @@ export const TrainView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setScannedEquipment([])}
-                className="min-h-[44px] rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] text-xs font-bold text-[#101828] dark:text-[#F5F7FA] cursor-pointer"
+                className="min-h-[44px] rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold text-[#0B0F17] dark:text-[#F4F7FA] cursor-pointer"
               >
                 Clear All
               </button>

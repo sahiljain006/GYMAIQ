@@ -30,6 +30,7 @@ import {
   AppSection,
   BodyMeasurement,
   CoachGender,
+  CoachLanguage,
   CoachMealItem,
   CoachMessage,
   CoachMuscleFocus,
@@ -53,6 +54,7 @@ import {
   isZeroEquipmentExercise,
   rescheduleMissedDay,
 } from '../utils/fitnessMath';
+import { trackGymEvent } from '../utils/analytics';
 
 const SECTION_TO_PATH: Record<AppSection, string> = {
   today: '/',
@@ -172,6 +174,9 @@ interface GymContextValue {
   setVoiceCoachEnabled: (v: boolean) => void;
   coachGender: CoachGender;
   setCoachGender: (g: CoachGender) => void;
+  coachLanguage: CoachLanguage;
+  setCoachLanguage: (lang: CoachLanguage) => void;
+  recentlyViewedExerciseIds: string[];
   loginWithGoogle: () => Promise<boolean>;
   loginWithEmail: (email: string, password: string) => Promise<boolean>;
   registerWithEmail: (email: string, password: string, displayName?: string) => Promise<boolean>;
@@ -467,6 +472,15 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (typeof window === 'undefined') return 'male';
     return window.localStorage.getItem('gymaiq_coach_gender') === 'female' ? 'female' : 'male';
   });
+  const [coachLanguage, setCoachLanguageState] = useState<CoachLanguage>(() => {
+    if (typeof window === 'undefined') return 'en';
+    const raw = window.localStorage.getItem('gymaiq_coach_lang');
+    return raw === 'hi' || raw === 'ta' ? raw : 'en';
+  });
+  const [recentlyViewedExerciseIds, setRecentlyViewedExerciseIds] = useState<string[]>(() => {
+    const parsed = readStoredJson<string[]>('gymaiq_recent_exercises', []);
+    return Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string').slice(0, 12) : [];
+  });
 
   const [scannedEquipment, setScannedEquipmentState] = useState<string[]>(() => {
     const parsed = readStoredJson<string[]>('gymaiq_scanned_eq', []);
@@ -525,10 +539,21 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     writeStoredJson('gymaiq_voice_coach', voiceCoachEnabled);
   }, [voiceCoachEnabled]);
 
+  useEffect(() => {
+    trackGymEvent('Section Viewed', { section: activeSection });
+  }, [activeSection]);
+
   const setCoachGender = (g: CoachGender) => {
     setCoachGenderState(g);
     if (typeof window !== 'undefined') {
       window.localStorage.setItem('gymaiq_coach_gender', g);
+    }
+  };
+
+  const setCoachLanguage = (lang: CoachLanguage) => {
+    setCoachLanguageState(lang);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('gymaiq_coach_lang', lang);
     }
   };
 
@@ -784,6 +809,16 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     (ex: Exercise) => {
       pushBrowserHistoryMarker();
       setInspectedExerciseState(ex);
+      setRecentlyViewedExerciseIds((prev) => {
+        const next = [ex.id, ...prev.filter((id) => id !== ex.id)].slice(0, 12);
+        writeStoredJson('gymaiq_recent_exercises', next);
+        return next;
+      });
+      trackGymEvent('Exercise Viewed', {
+        exerciseId: ex.id,
+        muscle: ex.targetMuscle,
+        difficulty: ex.difficulty,
+      });
     },
     [pushBrowserHistoryMarker]
   );
@@ -902,6 +937,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       await signInWithGoogle();
       setAuthModalOpen(false);
+      trackGymEvent('Sign In Completed', { method: 'google' });
       return true;
     } catch (err) {
       setAuthError(formatFirebaseAuthError(err));
@@ -914,6 +950,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       await signInWithEmail(email, password);
       setAuthModalOpen(false);
+      trackGymEvent('Sign In Completed', { method: 'email' });
       return true;
     } catch (err) {
       setAuthError(formatFirebaseAuthError(err));
@@ -930,6 +967,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       await signUpWithEmail(email, password, displayName);
       setAuthModalOpen(false);
+      trackGymEvent('Sign In Completed', { method: 'register' });
       return true;
     } catch (err) {
       setAuthError(formatFirebaseAuthError(err));
@@ -1253,6 +1291,11 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setTrainLocation(location);
     setTrainSubModeState('live');
     setActiveSectionState('train');
+    trackGymEvent('Workout Started', {
+      location,
+      splitType,
+      exerciseCount: mapped.length,
+    });
   };
 
   const addExerciseToWorkout = (exercise: Exercise) => {
@@ -1538,6 +1581,12 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       setActiveWorkout(null);
+      trackGymEvent('Workout Completed', {
+        location: activeWorkout.location,
+        durationMinutes: elapsedMinutes,
+        totalSets,
+        prsHit: newPrNames.length,
+      });
       return { log: localEntry, newPrs: newPrNames, earnedXp };
     } finally {
       completingWorkoutRef.current = false;
@@ -1598,6 +1647,9 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setVoiceCoachEnabled,
     coachGender,
     setCoachGender,
+    coachLanguage,
+    setCoachLanguage,
+    recentlyViewedExerciseIds,
     loginWithGoogle,
     loginWithEmail,
     registerWithEmail,

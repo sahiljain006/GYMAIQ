@@ -2,12 +2,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { useGym } from '../../context/GymContext';
 import { Exercise } from '../../types/gym';
 import { MUSCLE_METADATA } from '../../data/exercises';
 import { AthleticRig, buildAthleticHumanRig } from './buildAthleticHumanRig';
 import { applyExercisePose, MovementPhase } from './exerciseKinematics';
 import { getExerciseCameraSpec } from './InlineExerciseDemo3D';
-import { Activity, ChevronDown, ChevronUp, Pause, Play, RotateCcw } from 'lucide-react';
+import { Activity, ArrowLeft, ChevronDown, ChevronUp, Maximize2, Minimize2, Pause, Play, RotateCcw } from 'lucide-react';
+
+type CameraPreset = 'default' | 'front' | 'side' | 'back';
 
 interface ExerciseStage3DProps {
   exercise: Exercise;
@@ -62,12 +65,33 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
   playbackSpeedRef.current = playbackSpeed;
 
   const [showMusclesWorked, setShowMusclesWorked] = useState(false);
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('default');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const { registerBackDismissHandler } = useGym();
 
   const simTimeRef = useRef(0);
   const targetCamPosRef = useRef<THREE.Vector3 | null>(null);
 
   const [phase, setPhase] = useState<MovementPhase>('Starting Position');
   const [webglError, setWebglError] = useState(false);
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const unreg = registerBackDismissHandler('stage-fullscreen', () => {
+      setIsFullscreen(false);
+      return true;
+    });
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      unreg();
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isFullscreen, registerBackDismissHandler]);
 
   useEffect(() => {
     const el = stageWrapperRef.current;
@@ -113,7 +137,7 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
 
     const scene = new THREE.Scene();
     sceneRef.current = scene;
-    const bgHex = theme === 'dark' ? 0x101722 : 0xf1f4f8;
+    const bgHex = theme === 'dark' ? 0x0b0f17 : 0xf4f7fa;
     scene.background = new THREE.Color(bgHex);
     scene.fog = new THREE.FogExp2(bgHex, 0.042);
 
@@ -139,10 +163,10 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
     controls.maxDistance = 4.5;
     controlsRef.current = controls;
 
-    const hemi = new THREE.HemisphereLight(0xeef3ff, 0x1b2736, 0.88);
+    const hemi = new THREE.HemisphereLight(0xf4f7fa, 0x151c28, 0.92);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfff6ee, 1.8);
+    const keyLight = new THREE.DirectionalLight(0xfff6ee, 1.85);
     keyLight.position.set(2.4, 4.2, 3.0);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -150,17 +174,21 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xc91f46, 1.0);
+    const rimLight = new THREE.DirectionalLight(0xe11d48, 1.15);
     rimLight.position.set(-2.5, 2.2, -2.5);
     scene.add(rimLight);
 
-    const grid = new THREE.GridHelper(3.4, 14, 0x62708a, 0x354154);
+    const fillLight = new THREE.DirectionalLight(0x22d3ee, 0.42);
+    fillLight.position.set(2.4, 1.8, -2.0);
+    scene.add(fillLight);
+
+    const grid = new THREE.GridHelper(3.4, 14, 0x475569, 0x1e293b);
     grid.position.y = 0.003;
     scene.add(grid);
 
     const floorGeo = new THREE.CircleGeometry(1.75, 48);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: theme === 'dark' ? 0x1b2736 : 0xdde5ef,
+      color: theme === 'dark' ? 0x151c28 : 0xe2e8f0,
       roughness: 0.68,
       metalness: 0.14,
     });
@@ -172,10 +200,10 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
 
     const ringGeo = new THREE.RingGeometry(1.02, 1.08, 64);
     const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xc91f46,
+      color: 0xe11d48,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.85,
     });
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.rotation.x = -Math.PI / 2;
@@ -295,12 +323,12 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
     const controls = controlsRef.current;
     const floorMat = floorMatRef.current;
     if (scene && rig) {
-      const bgHex = theme === 'dark' ? 0x101722 : 0xf1f4f8;
+      const bgHex = theme === 'dark' ? 0x0b0f17 : 0xf4f7fa;
       scene.background = new THREE.Color(bgHex);
       scene.fog = new THREE.FogExp2(bgHex, 0.042);
-      if (floorMat) floorMat.color.setHex(theme === 'dark' ? 0x1b2736 : 0xdde5ef);
-      rig.materials.baseBody.color.setHex(theme === 'dark' ? 0x3b4557 : 0xcad2df);
-      rig.materials.muscleDefault.color.setHex(theme === 'dark' ? 0x4c586d : 0x99a4b8);
+      if (floorMat) floorMat.color.setHex(theme === 'dark' ? 0x151c28 : 0xe2e8f0);
+      rig.materials.baseBody.color.setHex(theme === 'dark' ? 0x45536b : 0xd3dce8);
+      rig.materials.muscleDefault.color.setHex(theme === 'dark' ? 0x566580 : 0x9aa8bd);
       rig.setHighlights(exercise.targetMuscle, exercise.secondaryMuscles);
     }
     if (camera && controls) {
@@ -313,6 +341,7 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
       controls.target.set(0, camSpec.lookY, 0);
       targetCamPosRef.current = null;
       simTimeRef.current = 0;
+      setCameraPreset('default');
     }
   }, [theme, exercise]);
 
@@ -321,17 +350,29 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
     setIsPlaying(true);
   };
 
-  const resetStageCamera = () => {
+  const applyCameraPreset = (preset: CameraPreset) => {
     const camera = cameraRef.current;
     const controls = controlsRef.current;
     if (!camera || !controls) return;
+    setCameraPreset(preset);
     const camSpec = getExerciseCameraSpec(exercise.animationKey);
     controls.target.set(0, camSpec.lookY, 0);
+    const angleMap: Record<CameraPreset, number> = {
+      default: camSpec.baseAngle,
+      front: 0,
+      side: Math.PI / 2,
+      back: Math.PI,
+    };
+    const angle = angleMap[preset];
     targetCamPosRef.current = new THREE.Vector3(
-      Math.sin(camSpec.baseAngle) * camSpec.dist,
-      camSpec.camY + 0.1,
-      Math.cos(camSpec.baseAngle) * camSpec.dist
+      Math.sin(angle) * camSpec.dist,
+      camSpec.camY + 0.08,
+      Math.cos(angle) * camSpec.dist
     );
+  };
+
+  const resetStageCamera = () => {
+    applyCameraPreset('default');
   };
 
   const targetMeta = MUSCLE_METADATA[exercise.targetMuscle];
@@ -340,33 +381,71 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
     .filter(Boolean);
 
   return (
-    <div ref={stageWrapperRef} className="space-y-2.5">
+    <div
+      ref={stageWrapperRef}
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-[70] bg-[#F4F7FA] dark:bg-[#0B0F17] p-3 sm:p-6 flex flex-col gap-3 overflow-y-auto'
+          : 'space-y-2.5'
+      }
+    >
+      {isFullscreen && (
+        <div className="flex items-center justify-between gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsFullscreen(false)}
+            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer text-[#142131] dark:text-[#F4F7FA]"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back</span>
+          </button>
+          <div className="min-w-0 text-center">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#E11D48]">
+              {phase}
+            </div>
+            <div className="font-display text-xl font-bold uppercase tracking-tight truncate text-[#142131] dark:text-[#F4F7FA]">
+              {exercise.name}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsFullscreen(false)}
+            aria-label="Exit fullscreen 3D view"
+            className="min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/10 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer text-[#142131] dark:text-[#F4F7FA]"
+          >
+            <Minimize2 className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Unblocked 3D Viewport */}
       <div
-        className={`relative w-full ${heightClass} rounded-2xl overflow-hidden border border-black/10 dark:border-white/10 bg-[#F1F4F8] dark:bg-[#101722]`}
+        className={`relative w-full ${
+          isFullscreen ? 'flex-1 min-h-[340px]' : heightClass
+        } rounded-2xl overflow-hidden border border-black/10 dark:border-white/10 bg-[#F4F7FA] dark:bg-[#0B0F17]`}
       >
         {webglError ? (
           <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center">
             <p className="font-display text-lg font-bold">{exercise.name}</p>
-            <p className="text-xs text-[#4B5B70] dark:text-[#B5C1D0] mt-1">{exercise.correctMovement}</p>
+            <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">{exercise.correctMovement}</p>
           </div>
         ) : (
           <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
         )}
       </div>
 
-      {/* Slim Playback Controls Placed Below Canvas (Never Blocking Athlete or Platform) */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Slim Playback + Camera Angle Controls Below Canvas (Never Blocking Athlete) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setIsPlaying((p) => !p)}
-            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#1B2736] hover:bg-black/5 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] hover:bg-black/5 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer text-[#142131] dark:text-[#F4F7FA]"
           >
             {isPlaying ? (
-              <Pause className="w-4 h-4 text-[#C91F46]" />
+              <Pause className="w-4 h-4 text-[#E11D48]" />
             ) : (
-              <Play className="w-4 h-4 text-[#C91F46]" />
+              <Play className="w-4 h-4 text-[#E11D48]" />
             )}
             <span>{isPlaying ? 'Pause' : 'Play'}</span>
           </button>
@@ -374,9 +453,9 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
           <button
             type="button"
             onClick={replayDemo}
-            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#1B2736] hover:bg-black/5 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] px-3 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] hover:bg-black/5 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer text-[#142131] dark:text-[#F4F7FA]"
           >
-            <RotateCcw className="w-3.5 h-3.5 text-[#4B5B70] dark:text-[#B5C1D0]" />
+            <RotateCcw className="w-3.5 h-3.5 text-[#475569] dark:text-[#94A3B8]" />
             <span>Replay</span>
           </button>
 
@@ -385,47 +464,78 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
             onClick={() => setPlaybackSpeed((s) => (s === 1 ? 0.5 : 1))}
             className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-mono-tabular font-bold cursor-pointer transition-colors ${
               playbackSpeed === 0.5
-                ? 'bg-[#C91F46] border-[#C91F46] text-white'
-                : 'bg-[#FFFFFF] dark:bg-[#1B2736] border-black/10 dark:border-white/10 text-[#142131] dark:text-[#F5F7FA]'
+                ? 'bg-[#E11D48] border-[#E11D48] text-white'
+                : 'bg-[#FFFFFF] dark:bg-[#151C28] border-black/10 dark:border-white/10 text-[#142131] dark:text-[#F4F7FA]'
             }`}
             aria-label="Toggle playback speed"
           >
             {playbackSpeed === 0.5 ? '0.5×' : '1×'}
           </button>
+        </div>
+
+        {/* Camera Angle Presets + Fullscreen + Muscles */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(['default', 'front', 'side', 'back'] as CameraPreset[]).map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => applyCameraPreset(preset)}
+              className={`min-h-[44px] px-2.5 py-2 rounded-xl border text-[11px] font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                cameraPreset === preset
+                  ? 'bg-[#C6F432] border-[#C6F432] text-[#0B0F17]'
+                  : 'bg-[#FFFFFF] dark:bg-[#151C28] border-black/10 dark:border-white/10 text-[#475569] dark:text-[#94A3B8] hover:text-[#142131] dark:hover:text-[#F4F7FA]'
+              }`}
+            >
+              {preset === 'default' ? '3/4' : preset}
+            </button>
+          ))}
 
           <button
             type="button"
             onClick={resetStageCamera}
-            className="min-h-[44px] px-3 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#1B2736] hover:bg-black/5 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-xs font-semibold cursor-pointer text-[#4B5B70] dark:text-[#B5C1D0]"
+            aria-label="Reset 3D camera"
+            className="min-h-[44px] px-2.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] hover:bg-black/5 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-xs font-semibold cursor-pointer text-[#475569] dark:text-[#94A3B8] hidden sm:inline-flex items-center"
           >
-            Reset View
+            Reset
+          </button>
+
+          {!isFullscreen && (
+            <button
+              type="button"
+              onClick={() => setIsFullscreen(true)}
+              aria-label="Fullscreen 3D view"
+              className="min-h-[44px] min-w-[44px] px-2.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] hover:bg-black/5 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer text-[#142131] dark:text-[#F4F7FA]"
+            >
+              <Maximize2 className="w-3.5 h-3.5 text-[#22D3EE]" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowMusclesWorked((v) => !v)}
+            className="min-h-[44px] px-3 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] hover:bg-black/5 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer text-[#142131] dark:text-[#F4F7FA]"
+          >
+            <Activity className="w-3.5 h-3.5 text-[#E11D48]" />
+            <span>Muscles</span>
+            {showMusclesWorked ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={() => setShowMusclesWorked((v) => !v)}
-          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#1B2736] hover:bg-black/5 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-        >
-          <Activity className="w-3.5 h-3.5 text-[#C91F46]" />
-          <span>Muscles</span>
-          {showMusclesWorked ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-        </button>
       </div>
 
       {/* Collapsible Muscles Worked Breakdown */}
       {showMusclesWorked && (
-        <div className="p-3.5 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] border border-black/10 dark:border-white/10 text-xs space-y-1.5">
+        <div className="p-3.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-xs space-y-1.5 shrink-0">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-bold text-[#C91F46]">{phase}</span>
-            <span className="text-[11px] text-[#4B5B70] dark:text-[#B5C1D0]">Drag 3D stage to rotate</span>
+            <span className="font-bold text-[#E11D48]">{phase}</span>
+            <span className="text-[11px] text-[#475569] dark:text-[#94A3B8]">Drag 3D stage to rotate · Scroll to zoom</span>
           </div>
-          <div className="text-[#142131] dark:text-[#F5F7FA]">
-            <strong>Primary:</strong> {targetMeta?.name || exercise.targetMuscle.replace(/_/g, ' ')}
+          <div className="text-[#142131] dark:text-[#F4F7FA]">
+            <strong className="text-[#C6F432] dark:text-[#C6F432]">Primary:</strong>{' '}
+            {targetMeta?.name || exercise.targetMuscle.replace(/_/g, ' ')}
           </div>
           {secondaryNames.length > 0 && (
-            <div className="text-[#4B5B70] dark:text-[#B5C1D0]">
-              <strong>Secondary:</strong> {secondaryNames.join(', ')}
+            <div className="text-[#475569] dark:text-[#94A3B8]">
+              <strong className="text-[#FF9F43]">Secondary:</strong> {secondaryNames.join(', ')}
             </div>
           )}
         </div>

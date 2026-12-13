@@ -74,20 +74,20 @@ export function applyExercisePose(
     case 'bench_press': {
       rig.props.bench.visible = true;
       rig.props.barbell.visible = true;
-      // Supine on flat bench (pad top at y = 0.48)
-      rig.pelvis.position.set(0, 0.55, 0.15);
+      // Supine on flat bench (pad top at y = 0.48) with feet planted flat
+      rig.pelvis.position.set(0, 0.55, 0.14);
       rig.pelvis.rotation.set(-Math.PI / 2, 0, 0);
-      rig.leftHip.rotation.set(1.38, 0, 0);
-      rig.leftKnee.rotation.set(1.48, 0, 0);
-      rig.leftFoot.rotation.set(0.18, 0, 0);
-      rig.rightHip.rotation.set(1.38, 0, 0);
-      rig.rightKnee.rotation.set(1.48, 0, 0);
-      rig.rightFoot.rotation.set(0.18, 0, 0);
+      rig.leftHip.rotation.set(1.42, 0, -0.08);
+      rig.leftKnee.rotation.set(1.52, 0, 0);
+      rig.leftFoot.rotation.set(0.2, 0, 0);
+      rig.rightHip.rotation.set(1.42, 0, 0.08);
+      rig.rightKnee.rotation.set(1.52, 0, 0);
+      rig.rightFoot.rotation.set(0.2, 0, 0);
 
       const pressHeight = 0.72 + rep * 0.34;
-      const elbowFlare = showMistake ? 1.48 : 0.84;
-      rig.leftShoulder.rotation.set(-1.38 + rep * 0.08, 0, -elbowFlare * (1 - rep * 0.3));
-      rig.rightShoulder.rotation.set(-1.38 + rep * 0.08, 0, elbowFlare * (1 - rep * 0.3));
+      const elbowFlare = showMistake ? 1.48 : 0.78;
+      rig.leftShoulder.rotation.set(-1.38 + rep * 0.08, 0, -elbowFlare * (1 - rep * 0.32));
+      rig.rightShoulder.rotation.set(-1.38 + rep * 0.08, 0, elbowFlare * (1 - rep * 0.32));
       rig.leftElbow.rotation.set(-1.42 + rep * 1.24, 0, 0);
       rig.rightElbow.rotation.set(-1.42 + rep * 1.24, 0, 0);
       rig.props.barbell.position.set(0, pressHeight, -0.32);
@@ -95,22 +95,25 @@ export function applyExercisePose(
     }
 
     case 'incline_db_press': {
-      rig.props.bench.visible = true;
+      rig.props.inclineBench.visible = true;
       rig.props.dumbbellL.visible = true;
       rig.props.dumbbellR.visible = true;
       rig.props.dumbbellL.rotation.y = Math.PI / 2;
       rig.props.dumbbellR.rotation.y = Math.PI / 2;
-      rig.pelvis.position.set(0, 0.56, 0.18);
-      rig.pelvis.rotation.set(-1.05, 0, 0);
-      rig.leftHip.rotation.set(1.05, 0, 0);
-      rig.leftKnee.rotation.set(1.4, 0, 0);
-      rig.rightHip.rotation.set(1.05, 0, 0);
-      rig.rightKnee.rotation.set(1.4, 0, 0);
+      // Seated on incline seat pad with back supported along the 40-deg backrest
+      rig.pelvis.position.set(0, 0.55, 0.14);
+      rig.pelvis.rotation.set(-0.98, 0, 0);
+      rig.leftHip.rotation.set(0.95, 0, -0.08);
+      rig.leftKnee.rotation.set(1.46, 0, 0);
+      rig.leftFoot.rotation.set(0.14, 0, 0);
+      rig.rightHip.rotation.set(0.95, 0, 0.08);
+      rig.rightKnee.rotation.set(1.46, 0, 0);
+      rig.rightFoot.rotation.set(0.14, 0, 0);
 
-      rig.leftShoulder.rotation.set(-1.62 + rep * 0.12, 0, -0.82 * (1 - rep * 0.42));
-      rig.rightShoulder.rotation.set(-1.62 + rep * 0.12, 0, 0.82 * (1 - rep * 0.42));
-      rig.leftElbow.rotation.set(-1.42 + rep * 1.24, 0, 0);
-      rig.rightElbow.rotation.set(-1.42 + rep * 1.24, 0, 0);
+      rig.leftShoulder.rotation.set(-1.68 + rep * 0.14, 0, -0.78 * (1 - rep * 0.42));
+      rig.rightShoulder.rotation.set(-1.68 + rep * 0.14, 0, 0.78 * (1 - rep * 0.42));
+      rig.leftElbow.rotation.set(-1.44 + rep * 1.26, 0, 0);
+      rig.rightElbow.rotation.set(-1.44 + rep * 1.26, 0, 0);
       break;
     }
 
@@ -153,28 +156,35 @@ export function applyExercisePose(
 
     case 'pushup': {
       rig.props.mat.visible = true;
-      const drop = rep * 0.21;
-      rig.pelvis.position.set(0, 0.34 - drop * 0.38, -0.02);
-      rig.pelvis.rotation.set(1.42 + (showMistake ? 0.25 : 0), 0, 0);
-      rig.spine.rotation.x = showMistake ? -0.25 : 0;
-      rig.leftShoulder.rotation.set(-1.35 + rep * 0.25, 0, -0.52);
-      rig.rightShoulder.rotation.set(-1.35 + rep * 0.25, 0, 0.52);
-      rig.leftElbow.rotation.set(-0.15 - rep * 1.32, 0, 0);
-      rig.rightElbow.rotation.set(-0.15 - rep * 1.32, 0, 0);
+      // Anchor toes cleanly on the mat (y ~ 0.05) and keep palms planted without floor clipping
+      const bodyPitch = 1.25 + rep * 0.21 + (showMistake ? 0.16 : 0);
+      const pelvisY = 0.05 + 0.94 * Math.cos(bodyPitch);
+      rig.pelvis.position.set(0, pelvisY, -0.06);
+      rig.pelvis.rotation.set(bodyPitch, 0, 0);
+      rig.spine.rotation.x = showMistake ? -0.22 : 0;
+      rig.leftFoot.rotation.set(0.32, 0, 0);
+      rig.rightFoot.rotation.set(0.32, 0, 0);
+      rig.leftShoulder.rotation.set(-1.26 + rep * 0.42, 0, -0.44);
+      rig.rightShoulder.rotation.set(-1.26 + rep * 0.42, 0, 0.44);
+      rig.leftElbow.rotation.set(-0.14 - rep * 1.38, 0, 0);
+      rig.rightElbow.rotation.set(-0.14 - rep * 1.38, 0, 0);
       break;
     }
 
     case 'close_pushup': {
       rig.props.mat.visible = true;
-      const drop = rep * 0.20;
-      rig.pelvis.position.set(0, 0.35 - drop * 0.38, -0.02);
-      rig.pelvis.rotation.set(1.44 + (showMistake ? 0.24 : 0), 0, 0);
-      rig.spine.rotation.x = showMistake ? -0.24 : 0;
-      const flare = showMistake ? 0.72 : 0.18;
-      rig.leftShoulder.rotation.set(-1.32 + rep * 0.22, 0.38, -flare);
-      rig.rightShoulder.rotation.set(-1.32 + rep * 0.22, -0.38, flare);
-      rig.leftElbow.rotation.set(-0.18 - rep * 1.36, 0, 0);
-      rig.rightElbow.rotation.set(-0.18 - rep * 1.36, 0, 0);
+      const bodyPitch = 1.25 + rep * 0.20 + (showMistake ? 0.16 : 0);
+      const pelvisY = 0.05 + 0.94 * Math.cos(bodyPitch);
+      rig.pelvis.position.set(0, pelvisY, -0.06);
+      rig.pelvis.rotation.set(bodyPitch, 0, 0);
+      rig.spine.rotation.x = showMistake ? -0.22 : 0;
+      rig.leftFoot.rotation.set(0.32, 0, 0);
+      rig.rightFoot.rotation.set(0.32, 0, 0);
+      const flare = showMistake ? 0.65 : 0.16;
+      rig.leftShoulder.rotation.set(-1.24 + rep * 0.4, 0.36, -flare);
+      rig.rightShoulder.rotation.set(-1.24 + rep * 0.4, -0.36, flare);
+      rig.leftElbow.rotation.set(-0.16 - rep * 1.4, 0, 0);
+      rig.rightElbow.rotation.set(-0.16 - rep * 1.4, 0, 0);
       break;
     }
 
@@ -320,10 +330,10 @@ export function applyExercisePose(
       rig.pelvis.position.set(0, 1.28 + lift, 0);
       rig.leftKnee.rotation.x = 0.55;
       rig.rightKnee.rotation.x = 0.55;
-      rig.leftShoulder.rotation.set(-2.95 + rep * 1.58, 0, -0.35 - rep * 0.22);
-      rig.rightShoulder.rotation.set(-2.95 + rep * 1.58, 0, 0.35 + rep * 0.22);
-      rig.leftElbow.rotation.set(-0.1 - rep * 1.52, 0, 0);
-      rig.rightElbow.rotation.set(-0.1 - rep * 1.52, 0, 0);
+      rig.leftShoulder.rotation.set(-2.98 + rep * 1.48, 0, -0.32 - rep * 0.22);
+      rig.rightShoulder.rotation.set(-2.98 + rep * 1.48, 0, 0.32 + rep * 0.22);
+      rig.leftElbow.rotation.set(-0.08 - rep * 1.62, 0, 0);
+      rig.rightElbow.rotation.set(-0.08 - rep * 1.62, 0, 0);
       break;
     }
 
@@ -373,18 +383,22 @@ export function applyExercisePose(
     }
 
     case 'leg_press': {
-      rig.props.bench.visible = true;
-      rig.pelvis.position.set(0, 0.54, -0.18);
+      rig.props.inclineBench.visible = true;
+      rig.props.legPressSled.visible = true;
+      rig.pelvis.position.set(0, 0.54, 0.1);
       rig.pelvis.rotation.set(-0.95, 0, 0);
-      const press = rep * 0.85;
-      rig.leftHip.rotation.set(-1.35 + press * 0.45, 0, -0.12);
-      rig.rightHip.rotation.set(-1.35 + press * 0.45, 0, 0.12);
-      rig.leftKnee.rotation.set(1.55 - press * 1.35, 0, 0);
-      rig.rightKnee.rotation.set(1.55 - press * 1.35, 0, 0);
+      const press = rep * 0.88;
+      rig.leftHip.rotation.set(-1.32 + press * 0.46, 0, -0.1);
+      rig.rightHip.rotation.set(-1.32 + press * 0.46, 0, 0.1);
+      rig.leftKnee.rotation.set(1.52 - press * 1.32, 0, 0);
+      rig.rightKnee.rotation.set(1.52 - press * 1.32, 0, 0);
+      rig.leftFoot.rotation.set(-0.22 + press * 0.1, 0, 0);
+      rig.rightFoot.rotation.set(-0.22 + press * 0.1, 0, 0);
       rig.leftShoulder.rotation.set(0.25, 0, -0.22);
       rig.rightShoulder.rotation.set(0.25, 0, 0.22);
       rig.leftElbow.rotation.set(-0.6, 0, 0);
       rig.rightElbow.rotation.set(-0.6, 0, 0);
+      rig.props.legPressSled.position.set(0, 0.86 + press * 0.22, 0.62 + press * 0.34);
       break;
     }
 
@@ -577,16 +591,17 @@ export function applyExercisePose(
     case 'plank': {
       rig.props.mat.visible = true;
       const sag = showMistake ? 0.18 : 0;
-      const bodyTilt = 1.44 + sag;
-      rig.pelvis.position.set(0, 0.25 - sag * 0.14, -0.14);
+      const bodyTilt = 1.42 + sag;
+      const pelvisY = 0.05 + 0.94 * Math.cos(bodyTilt);
+      rig.pelvis.position.set(0, pelvisY, -0.1);
       rig.pelvis.rotation.set(bodyTilt, 0, 0);
       rig.spine.rotation.x = showMistake ? -0.22 : 0.015 * Math.sin(phase);
-      rig.leftShoulder.rotation.set(-1.44, 0, -0.06);
-      rig.rightShoulder.rotation.set(-1.44, 0, 0.06);
+      rig.leftShoulder.rotation.set(-1.42, 0, -0.06);
+      rig.rightShoulder.rotation.set(-1.42, 0, 0.06);
       rig.leftElbow.rotation.set(-1.54, 0, 0);
       rig.rightElbow.rotation.set(-1.54, 0, 0);
-      rig.leftFoot.rotation.set(0.05, 0, 0);
-      rig.rightFoot.rotation.set(0.05, 0, 0);
+      rig.leftFoot.rotation.set(0.28, 0, 0);
+      rig.rightFoot.rotation.set(0.28, 0, 0);
       return 'Peak Contraction';
     }
 

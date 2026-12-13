@@ -193,6 +193,7 @@ export interface WorkoutSessionExercise {
 }
 
 export type CoachGender = 'male' | 'female';
+export type CoachLanguage = 'en' | 'hi' | 'ta';
 
 export interface ActiveWorkoutSession {
   id: string;

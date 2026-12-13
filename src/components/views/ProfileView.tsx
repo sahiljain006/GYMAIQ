@@ -8,6 +8,7 @@ import {
 } from '../../services/firebase';
 import {
   CoachGender,
+  CoachLanguage,
   CoachMealItem,
   DifficultyLevel,
   FitnessGoal,
@@ -94,6 +95,8 @@ export const ProfileView: React.FC = () => {
     setVoiceCoachEnabled,
     coachGender,
     setCoachGender,
+    coachLanguage,
+    setCoachLanguage,
     updateOnboardingProfile,
     regenerateWorkoutPlan,
     measurements,
@@ -364,7 +367,7 @@ export const ProfileView: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-3xl bg-[#0C111B] dark:bg-[#151D2B] border border-white/10 text-[#F8FAFC] p-5 sm:p-6 shadow-xl">
+      <div className="rounded-3xl bg-[#0B0F17] dark:bg-[#151C28] border border-white/10 text-[#F4F7FA] p-5 sm:p-6 shadow-xl">
         <div className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#22D3EE]">
           {isGuest ? 'Guest Mode · Local Storage' : 'Cloud Synced Athlete'}
         </div>
@@ -377,7 +380,7 @@ export const ProfileView: React.FC = () => {
       </div>
 
       {/* GROUP 1: TRAINING */}
-      <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 p-5 space-y-4">
+      <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#E11D48] flex items-center gap-1.5">
@@ -726,7 +729,7 @@ export const ProfileView: React.FC = () => {
                   className={`min-h-[40px] px-3 rounded-xl text-xs font-extrabold capitalize cursor-pointer ${
                     coachGender === g
                       ? 'bg-[#E11D48] text-white'
-                      : 'bg-[#FFFFFF] dark:bg-[#151D2B] text-[#4B5B70] dark:text-[#B5C1D0]'
+                      : 'bg-[#FFFFFF] dark:bg-[#151C28] text-[#4B5B70] dark:text-[#94A3B8]'
                   }`}
                 >
                   {g}
@@ -735,13 +738,39 @@ export const ProfileView: React.FC = () => {
             </div>
           </div>
 
+          <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-[#4B5B70] dark:text-[#94A3B8]">Coach Language</span>
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  { id: 'en', label: 'EN' },
+                  { id: 'hi', label: 'हिन्दी' },
+                  { id: 'ta', label: 'தமிழ்' },
+                ] as Array<{ id: CoachLanguage; label: string }>
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setCoachLanguage(opt.id)}
+                  className={`min-h-[40px] px-2.5 rounded-xl text-xs font-extrabold cursor-pointer ${
+                    coachLanguage === opt.id
+                      ? 'bg-[#22D3EE] text-[#0B0F17]'
+                      : 'bg-[#FFFFFF] dark:bg-[#151C28] text-[#4B5B70] dark:text-[#94A3B8]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <button
             type="button"
             onClick={() => setEditingFood((v) => !v)}
-            className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-[#F1F4F8] dark:bg-[#0C111B] flex items-center justify-between gap-2 text-xs font-extrabold cursor-pointer"
+            className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between gap-2 text-xs font-extrabold cursor-pointer sm:col-span-2"
           >
-            <span className="text-[#4B5B70] dark:text-[#B5C1D0]">Diet &amp; Allergies</span>
-            <span className="text-[#142131] dark:text-[#F5F7FA] truncate">
+            <span className="text-[#4B5B70] dark:text-[#94A3B8]">Diet &amp; Allergies</span>
+            <span className="text-[#0B0F17] dark:text-[#F4F7FA] truncate">
               {profile.dietaryPreference || 'Balanced'}
               {profile.allergies?.trim() ? ` · No ${profile.allergies.trim()}` : ''}
             </span>

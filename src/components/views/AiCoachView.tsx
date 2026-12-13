@@ -4,6 +4,7 @@ import { MUSCLE_METADATA } from '../../data/exercises';
 import { askAiCoachStream, requestSmartSwap } from '../../services/aiClient';
 import {
   BodyPartCategory,
+  CoachLanguage,
   CoachStructuredExercise,
   EquipmentCategory,
   Exercise,
@@ -18,6 +19,7 @@ import {
   formatExercisePrescription,
   isHoldLikeExercise,
 } from '../../utils/fitnessMath';
+import { trackGymEvent } from '../../utils/analytics';
 import { speakCue, stopSpeaking } from '../../utils/voiceFeedback';
 import {
   Activity,
@@ -169,6 +171,8 @@ export const AiCoachView: React.FC = () => {
     voiceCoachEnabled,
     setVoiceCoachEnabled,
     coachGender,
+    coachLanguage,
+    setCoachLanguage,
   } = useGym();
 
   const [input, setInput] = useState('');
@@ -263,6 +267,7 @@ export const AiCoachView: React.FC = () => {
               }
             : null,
           history: historySnapshot,
+          language: coachLanguage,
           signal: controller.signal,
         },
         {
@@ -273,6 +278,8 @@ export const AiCoachView: React.FC = () => {
       );
 
       if (controller.signal.aborted) return;
+
+      trackGymEvent('AI Coach Used', { language: coachLanguage });
 
       const replyContent = res.safetyNote
         ? `${res.reply}\n\nSafety Note: ${res.safetyNote}`
@@ -328,7 +335,7 @@ export const AiCoachView: React.FC = () => {
     setVoiceNote(null);
     try {
       const rec = new Ctor();
-      rec.lang = 'en-US';
+      rec.lang = coachLanguage === 'hi' ? 'hi-IN' : coachLanguage === 'ta' ? 'ta-IN' : 'en-US';
       rec.interimResults = false;
       rec.maxAlternatives = 1;
       rec.onresult = (ev) => {
@@ -431,8 +438,8 @@ export const AiCoachView: React.FC = () => {
 
   return (
     <div className="space-y-4 pb-4">
-      {/* HEADER + VOICE COACH & GEAR BAR */}
-      <div className="rounded-3xl bg-[#0C111B] dark:bg-[#151D2B] border border-white/10 text-[#F5F7FA] p-5 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+      {/* HEADER + LANGUAGE, VOICE COACH & GEAR BAR */}
+      <div className="rounded-3xl bg-[#0B0F17] dark:bg-[#151C28] border border-white/10 text-[#F4F7FA] p-5 flex flex-wrap items-center justify-between gap-3 shadow-lg">
         <div>
           <div className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#22D3EE] flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5" />
@@ -442,8 +449,8 @@ export const AiCoachView: React.FC = () => {
             AI Coach
           </h1>
           <p className="text-xs text-[#94A3B8] mt-1.5">
-            Mode: <strong className="text-[#F5F7FA]">{trainLocation}</strong> · Active gear:{' '}
-            <strong className="text-[#F5F7FA]">
+            Mode: <strong className="text-[#F4F7FA]">{trainLocation}</strong> · Active gear:{' '}
+            <strong className="text-[#F4F7FA]">
               {trainLocation === 'Home'
                 ? 'Bodyweight (no equipment)'
                 : activeGearList.length === 0
@@ -454,6 +461,33 @@ export const AiCoachView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="AI Coach language"
+            className="flex items-center p-1 rounded-xl bg-[#151C28] dark:bg-[#0B0F17] border border-white/10"
+          >
+            {(
+              [
+                { id: 'en', label: 'EN' },
+                { id: 'hi', label: 'हिन्दी' },
+                { id: 'ta', label: 'தமிழ்' },
+              ] as Array<{ id: CoachLanguage; label: string }>
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setCoachLanguage(opt.id)}
+                className={`min-h-[36px] px-2.5 rounded-lg text-[11px] font-extrabold cursor-pointer transition-colors ${
+                  coachLanguage === opt.id
+                    ? 'bg-[#22D3EE] text-[#0B0F17]'
+                    : 'text-[#94A3B8] hover:text-[#F4F7FA]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
             onClick={() => {
@@ -464,7 +498,7 @@ export const AiCoachView: React.FC = () => {
             className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-colors ${
               voiceCoachEnabled
                 ? 'bg-[#E11D48] text-white'
-                : 'bg-[#151D2B] dark:bg-[#0C111B] hover:bg-white/15 text-[#F5F7FA]'
+                : 'bg-[#151C28] dark:bg-[#0B0F17] hover:bg-white/15 text-[#F4F7FA]'
             }`}
           >
             {voiceCoachEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
@@ -477,7 +511,7 @@ export const AiCoachView: React.FC = () => {
               setTrainSubMode('scanner');
               setActiveSection('train');
             }}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#151D2B] dark:bg-[#0C111B] hover:bg-white/15 border border-white/10 text-[#F5F7FA] text-xs font-extrabold cursor-pointer whitespace-nowrap flex items-center gap-1.5"
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#151C28] dark:bg-[#0B0F17] hover:bg-white/15 border border-white/10 text-[#F4F7FA] text-xs font-extrabold cursor-pointer whitespace-nowrap flex items-center gap-1.5"
           >
             <Camera className="w-4 h-4 text-[#22D3EE]" />
             <span>Scan Gear</span>
@@ -493,7 +527,7 @@ export const AiCoachView: React.FC = () => {
             type="button"
             onClick={() => handleSend(q)}
             disabled={loading}
-            className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 hover:border-[#22D3EE] text-xs font-bold text-left cursor-pointer transition-colors disabled:opacity-50"
+            className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 hover:border-[#22D3EE] text-xs font-bold text-left cursor-pointer transition-colors disabled:opacity-50"
           >
             {q}
           </button>

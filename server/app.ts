@@ -601,9 +601,23 @@ const CANONICAL_EQUIPMENT = [
   'Leg press',
   'Lat pulldown machine',
   'Hand gripper',
+  'Treadmill',
+  'Stationary Bike',
+  'Rowing Machine',
   'Bodyweight',
   'No equipment',
 ];
+
+function getCoachLanguageInstruction(rawLang: unknown): string {
+  const lang = typeof rawLang === 'string' ? rawLang.trim().toLowerCase() : 'en';
+  if (lang === 'hi') {
+    return 'RESPONSE LANGUAGE: Write Part 1 / "reply", "safetyNote", and "hydrationTip" in clear, natural Hindi (everyday Devanagari Hindi or simple Hinglish understandable by Indian fitness users). Keep all JSON keys and catalog "exerciseId" values strictly in English.';
+  }
+  if (lang === 'ta') {
+    return 'RESPONSE LANGUAGE: Write Part 1 / "reply", "safetyNote", and "hydrationTip" in clear, natural everyday Tamil for fitness users. Keep all JSON keys and catalog "exerciseId" values strictly in English.';
+  }
+  return 'RESPONSE LANGUAGE: Write all text naturally in clear English.';
+}
 
 export function createApiApp() {
   const app = express();
@@ -663,7 +677,9 @@ export function createApiApp() {
       const ai = getGeminiClient();
       const userGear = Array.isArray(userProfile.equipment) ? userProfile.equipment : [];
       const trainingLoc = userProfile.trainingLocation || 'Both';
+      const languageInstruction = getCoachLanguageInstruction(req.body?.language);
       const systemInstruction = `You are GYMAIQ, an expert AI strength coach and sports nutritionist.
+${languageInstruction}
 OUTPUT FORMAT (STRICTLY FOLLOW THIS TWO-PART FORMAT):
 Part 1: Write your crisp, science-backed coaching reply in 2-4 plain sentences (no markdown code blocks, no asterisks clutter).
 Part 2: Immediately write the exact separator line:
@@ -811,8 +827,10 @@ USER QUESTION: ${message}`;
           : null;
 
       const ai = getGeminiClient();
+      const languageInstruction = getCoachLanguageInstruction(req.body?.language);
 
       const systemInstruction = `You are GYMAIQ, a crisp, practical AI personal fitness coach & nutritionist grounded in sports science.
+${languageInstruction}
 RULES:
 1. Give fast, direct, actionable coaching in 2-4 crisp plain sentences. Never promise guaranteed timelines.
 2. When exercises apply, pick 2-5 matching IDs ONLY from CATALOG ("id | name | muscle | equipment") strictly respecting USER GEAR and location.

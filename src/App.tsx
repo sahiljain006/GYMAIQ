@@ -124,9 +124,9 @@ const NAV_TABS: NavTab[] = [
 ];
 
 const ViewFallback: React.FC = () => (
-  <div className="rounded-3xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/[0.08] dark:border-white/10 p-10 flex items-center justify-center">
-    <div className="flex items-center gap-3 text-xs font-extrabold uppercase tracking-wider text-[#C91F46]">
-      <div className="w-4 h-4 rounded-full border-2 border-[#C91F46] border-t-transparent animate-spin" />
+  <div className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 p-10 flex items-center justify-center">
+    <div className="flex items-center gap-3 text-xs font-extrabold uppercase tracking-wider text-[#E11D48]">
+      <div className="w-4 h-4 rounded-full border-2 border-[#E11D48] border-t-transparent animate-spin" />
       <span>Loading Section...</span>
     </div>
   </div>
@@ -596,11 +596,11 @@ const GymShell: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F1F4F8] dark:bg-[#101722] text-[#142131] dark:text-[#F5F7FA] flex flex-col transition-colors">
+    <div className="min-h-screen bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#0B0F17] dark:text-[#F4F7FA] flex flex-col transition-colors">
       <OfflineIndicator />
 
       {/* Top Navigation Bar */}
-      <header className="h-14 sm:h-16 px-4 sm:px-6 border-b border-black/[0.08] dark:border-white/[0.08] bg-white/95 dark:bg-[#101722]/95 backdrop-blur-xl sticky top-0 z-30">
+      <header className="h-14 sm:h-16 px-4 sm:px-6 border-b border-black/[0.08] dark:border-white/[0.08] bg-white/95 dark:bg-[#0B0F17]/95 backdrop-blur-xl sticky top-0 z-30">
         <div className="max-w-6xl mx-auto h-full flex items-center justify-between gap-2 sm:gap-6">
           {/* Left: Back Button (when applicable) + Brand */}
           <div className="flex items-center gap-1.5 shrink-0">
@@ -609,7 +609,7 @@ const GymShell: React.FC = () => {
                 type="button"
                 onClick={() => goBack()}
                 aria-label="Go back"
-                className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl bg-black/[0.05] dark:bg-[#1B2736] hover:bg-black/10 dark:hover:bg-white/15 text-[#142131] dark:text-[#F5F7FA] text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl bg-black/[0.05] dark:bg-[#151C28] hover:bg-black/10 dark:hover:bg-white/15 text-[#0B0F17] dark:text-[#F4F7FA] text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span className="hidden sm:inline">Back</span>
@@ -619,10 +619,10 @@ const GymShell: React.FC = () => {
             <button
               type="button"
               onClick={() => handleSelectSection('today')}
-              className="min-h-[44px] font-display text-2xl sm:text-[28px] font-extrabold tracking-wide uppercase whitespace-nowrap shrink-0 cursor-pointer text-[#142131] dark:text-[#F5F7FA] flex items-center gap-1.5"
+              className="min-h-[44px] font-display text-2xl sm:text-[28px] font-extrabold tracking-wide uppercase whitespace-nowrap shrink-0 cursor-pointer text-[#0B0F17] dark:text-[#F4F7FA] flex items-center gap-1.5"
             >
               <span>
-                GYM<span className="text-[#C91F46]">AIQ</span>
+                GYM<span className="text-[#E11D48]">AIQ</span>
               </span>
             </button>
           </div>
@@ -638,13 +638,13 @@ const GymShell: React.FC = () => {
                   onClick={() => handleSelectSection(tab.id)}
                   className={`font-display uppercase py-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer relative flex items-center gap-1.5 ${
                     active
-                      ? 'text-[#C91F46] border-b-2 border-[#C91F46]'
-                      : 'text-[#4B5B70] dark:text-[#B5C1D0] hover:text-[#C91F46]'
+                      ? 'text-[#E11D48] border-b-2 border-[#E11D48]'
+                      : 'text-[#4B5B70] dark:text-[#94A3B8] hover:text-[#E11D48]'
                   }`}
                 >
                   <span>{tab.label}</span>
                   {tab.id === 'train' && activeWorkout && (
-                    <span className="px-1.5 py-0.5 rounded bg-[#C91F46] text-white font-mono-tabular text-[10px] font-extrabold">
+                    <span className="px-1.5 py-0.5 rounded bg-[#E11D48] text-white font-mono-tabular text-[10px] font-extrabold">
                       LIVE
                     </span>
                   )}
@@ -764,9 +764,9 @@ const GymShell: React.FC = () => {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-[#101722] dark:bg-[#1B2736] border border-[#C4F451]/50 text-[#F5F7FA] text-xs font-extrabold shadow-2xl flex items-center gap-2 max-w-[92vw]"
+          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-[#0B0F17] dark:bg-[#151C28] border border-[#C6F432]/50 text-[#F4F7FA] text-xs font-extrabold shadow-2xl flex items-center gap-2 max-w-[92vw]"
         >
-          <Check className="w-4 h-4 text-[#C4F451] shrink-0" />
+          <Check className="w-4 h-4 text-[#C6F432] shrink-0" />
           <span className="truncate">{toastMessage}</span>
         </div>
       )}
@@ -775,7 +775,7 @@ const GymShell: React.FC = () => {
       {!keyboardOpen && (
         <nav
           aria-label="Mobile Navigation"
-          className="md:hidden fixed bottom-0 inset-x-0 bg-white/95 dark:bg-[#101722]/95 backdrop-blur-xl border-t border-black/[0.08] dark:border-white/[0.08] z-40 pb-safe"
+          className="md:hidden fixed bottom-0 inset-x-0 bg-white/95 dark:bg-[#0B0F17]/95 backdrop-blur-xl border-t border-black/[0.08] dark:border-white/[0.08] z-40 pb-safe"
         >
           <div className="h-16 grid grid-cols-5">
             {NAV_TABS.map((tab) => {
@@ -788,14 +788,14 @@ const GymShell: React.FC = () => {
                   onClick={() => handleSelectSection(tab.id)}
                   className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors cursor-pointer relative ${
                     active
-                      ? 'text-[#C91F46]'
-                      : 'text-[#4B5B70] dark:text-[#B5C1D0] hover:text-[#C91F46]'
+                      ? 'text-[#E11D48]'
+                      : 'text-[#4B5B70] dark:text-[#94A3B8] hover:text-[#E11D48]'
                   }`}
                 >
                   <div className="relative">
                     <Icon className="w-5 h-5" />
                     {tab.id === 'train' && activeWorkout && (
-                      <span className="absolute -top-1 -right-1.5 w-2 h-2 rounded-full bg-[#C91F46]" />
+                      <span className="absolute -top-1 -right-1.5 w-2 h-2 rounded-full bg-[#E11D48]" />
                     )}
                   </div>
                   <span className="font-display uppercase tracking-wide whitespace-nowrap">
