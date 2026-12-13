@@ -41,15 +41,15 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-[#101722] text-[#F5F7FA] p-6">
-          <div className="max-w-md w-full rounded-2xl bg-[#1B2736] border border-white/10 p-6 text-center">
-            <AlertTriangle className="w-10 h-10 text-[#C91F46] mx-auto mb-3" />
+        <div className="min-h-screen flex items-center justify-center bg-[#0B0F17] text-[#F4F7FA] p-6">
+          <div className="max-w-md w-full rounded-2xl bg-[#151C28] border border-white/10 p-6 text-center">
+            <AlertTriangle className="w-10 h-10 text-[#E11D48] mx-auto mb-3" />
             <h2 className="font-display text-2xl font-bold tracking-tight">Something went wrong</h2>
-            <p className="text-sm text-[#B5C1D0] mt-2 break-words">{this.state.errorMessage}</p>
+            <p className="text-sm text-[#94A3B8] mt-2 break-words">{this.state.errorMessage}</p>
             <button
               type="button"
               onClick={() => void this.handleReload()}
-              className="mt-5 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#C91F46] text-white text-sm font-semibold inline-flex items-center gap-2 hover:bg-[#a9193a] cursor-pointer"
+              className="mt-5 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#E11D48] text-white text-sm font-semibold inline-flex items-center gap-2 hover:bg-[#be123c] cursor-pointer"
             >
               <RefreshCw className="w-4 h-4" />
               <span>Reload GYMAIQ</span>

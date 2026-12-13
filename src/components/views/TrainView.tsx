@@ -143,6 +143,7 @@ export const TrainView: React.FC = () => {
   const [libraryScope, setLibraryScope] = useState<'all' | 'saved' | 'recent'>('all');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [gearModalOpen, setGearModalOpen] = useState(false);
+  const [liveBrowseRegion, setLiveBrowseRegion] = useState<MuscleRegion | 'All'>('All');
 
   // Quick Train builder state (10 | 20 | 30 | 40 min)
   const [quickMinutes, setQuickMinutes] = useState<10 | 20 | 30 | 40>(20);
@@ -392,6 +393,14 @@ export const TrainView: React.FC = () => {
     difficultyFilter,
     searchQuery,
   ]);
+
+  const liveBrowseExercises = useMemo(() => {
+    return EXERCISES.filter((ex) => {
+      if (!matchesEquipmentRequirements(ex, activeStrengthGear, trainLocation)) return false;
+      if (liveBrowseRegion !== 'All' && !matchesMuscleRegion(ex, liveBrowseRegion)) return false;
+      return true;
+    });
+  }, [activeStrengthGear, trainLocation, liveBrowseRegion]);
 
   const quickWorkoutPreview = useMemo(
     () =>
@@ -682,7 +691,7 @@ export const TrainView: React.FC = () => {
               <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#E11D48]">
                 Train · {trainLocation} Mode
               </div>
-              <h1 className="font-display text-3xl sm:text-4xl font-extrabold uppercase tracking-tight leading-none mt-0.5 text-[#101828] dark:text-[#F5F7FA]">
+              <h1 className="font-display text-3xl sm:text-4xl font-extrabold uppercase tracking-tight leading-none mt-0.5 text-[#0B0F17] dark:text-[#F4F7FA]">
                 {trainSubMode === 'scanner'
                   ? 'Scan Equipment'
                   : trainSubMode === 'quick'
@@ -696,7 +705,7 @@ export const TrainView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setTrainSubMode('live')}
-                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#C6F432] text-[#101828] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#C6F432] text-[#0B0F17] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
                   <span>Resume Live</span>
@@ -713,7 +722,7 @@ export const TrainView: React.FC = () => {
               className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer border transition-colors ${
                 trainSubMode === 'exercises'
                   ? 'bg-[#E11D48] text-white border-[#E11D48]'
-                  : 'bg-[#FFFFFF] dark:bg-[#151D2B] border-black/[0.08] dark:border-white/[0.08] text-[#475569] dark:text-[#94A3B8]'
+                  : 'bg-[#FFFFFF] dark:bg-[#151C28] border-black/[0.08] dark:border-white/[0.08] text-[#475569] dark:text-[#94A3B8]'
               }`}
             >
               <Dumbbell className="w-3.5 h-3.5" />
@@ -726,7 +735,7 @@ export const TrainView: React.FC = () => {
               className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer border transition-colors ${
                 trainSubMode === 'quick'
                   ? 'bg-[#E11D48] text-white border-[#E11D48]'
-                  : 'bg-[#FFFFFF] dark:bg-[#151D2B] border-black/[0.08] dark:border-white/[0.08] text-[#475569] dark:text-[#94A3B8]'
+                  : 'bg-[#FFFFFF] dark:bg-[#151C28] border-black/[0.08] dark:border-white/[0.08] text-[#475569] dark:text-[#94A3B8]'
               }`}
             >
               <Zap className="w-3.5 h-3.5" />
@@ -739,7 +748,7 @@ export const TrainView: React.FC = () => {
               className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer border transition-colors ${
                 trainSubMode === 'scanner'
                   ? 'bg-[#E11D48] text-white border-[#E11D48]'
-                  : 'bg-[#FFFFFF] dark:bg-[#151D2B] border-black/[0.08] dark:border-white/[0.08] text-[#475569] dark:text-[#94A3B8]'
+                  : 'bg-[#FFFFFF] dark:bg-[#151C28] border-black/[0.08] dark:border-white/[0.08] text-[#475569] dark:text-[#94A3B8]'
               }`}
             >
               <Camera className="w-3.5 h-3.5" />
@@ -753,7 +762,7 @@ export const TrainView: React.FC = () => {
       {trainSubMode === 'exercises' && (
         <div className="space-y-3">
           {/* Step 1: Full-Width Home / Gym Switch */}
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08]">
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08]">
             <button
               type="button"
               onClick={() => setTrainLocation('Home')}
@@ -859,17 +868,17 @@ export const TrainView: React.FC = () => {
           <div
             className={`${
               filtersOpen ? 'block' : 'hidden md:block'
-            } p-3.5 rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] space-y-2.5`}
+            } p-3.5 rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] space-y-2.5`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex-1 min-w-[200px] min-h-[44px] flex items-center gap-2 px-3.5 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B]">
+              <div className="flex-1 min-w-[200px] min-h-[44px] flex items-center gap-2 px-3.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17]">
                 <Search className="w-4 h-4 text-[#E11D48] shrink-0" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={`Search ${trainLocation.toLowerCase()} exercises...`}
-                  className="w-full bg-transparent text-sm outline-none text-[#101828] dark:text-[#F5F7FA]"
+                  className="w-full bg-transparent text-sm outline-none text-[#0B0F17] dark:text-[#F4F7FA]"
                 />
                 {searchQuery && (
                   <button
@@ -892,7 +901,7 @@ export const TrainView: React.FC = () => {
                     className={`min-h-[44px] px-3 rounded-xl text-xs font-bold cursor-pointer ${
                       difficultyFilter === lvl
                         ? 'bg-[#E11D48] text-white'
-                        : 'bg-[#F1F5F9] dark:bg-[#0C111B] text-[#475569] dark:text-[#94A3B8]'
+                        : 'bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#475569] dark:text-[#94A3B8]'
                     }`}
                   >
                     {lvl}
@@ -904,7 +913,7 @@ export const TrainView: React.FC = () => {
 
           {/* Step 3: Equipment Summary + Edit Row (Shown in Gym Mode ONLY) */}
           {trainLocation === 'Gym' && (
-            <div className="p-3 rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-between gap-3">
+            <div className="p-3 rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-between gap-3">
               <div className="min-w-0 text-xs">
                 <span className="font-extrabold text-[#E11D48]">Equipment</span>
                 <span className="text-[#475569] dark:text-[#94A3B8]"> · {myEquipmentSummary}</span>
@@ -912,7 +921,7 @@ export const TrainView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setGearModalOpen(true)}
-                className="min-h-[44px] px-4 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] hover:bg-black/5 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-xs font-extrabold text-[#101828] dark:text-[#F5F7FA] shrink-0 cursor-pointer"
+                className="min-h-[44px] px-4 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] hover:bg-black/5 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-xs font-extrabold text-[#0B0F17] dark:text-[#F4F7FA] shrink-0 cursor-pointer"
               >
                 Edit
               </button>
@@ -947,8 +956,8 @@ export const TrainView: React.FC = () => {
           {/* Exercise Count + Vertical Exercise List */}
           <div className="flex items-center justify-between px-1 text-xs text-[#475569] dark:text-[#94A3B8]">
             <span>
-              Showing <strong className="text-[#101828] dark:text-[#F5F7FA]">{filteredExercises.length}</strong>{' '}
-              {trainLocation.toLowerCase()} exercises
+              Showing <strong className="text-[#0B0F17] dark:text-[#F4F7FA]">{filteredExercises.length}</strong>{' '}
+              {trainLocation.toLowerCase()} {filteredExercises.length === 1 ? 'exercise' : 'exercises'}
             </span>
             {selectedMuscleRegion !== 'All' && (
               <button
@@ -962,9 +971,9 @@ export const TrainView: React.FC = () => {
           </div>
 
           {filteredExercises.length === 0 ? (
-            <div className="p-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 space-y-3">
+            <div className="p-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 space-y-3">
               <div className="space-y-1">
-                <h2 className="font-display text-xl font-extrabold uppercase text-[#101828] dark:text-[#F5F7FA]">
+                <h2 className="font-display text-xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
                   No Exercises Match
                 </h2>
                 <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
@@ -978,7 +987,7 @@ export const TrainView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setGearModalOpen(true)}
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] text-xs font-bold cursor-pointer"
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold cursor-pointer"
                   >
                     Edit Equipment
                   </button>
@@ -1018,14 +1027,15 @@ export const TrainView: React.FC = () => {
         <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#FF9F43]">
+              <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#b45309] dark:text-[#FF9F43]">
                 Quick Session Builder
               </div>
               <h2 className="font-display text-2xl sm:text-3xl font-extrabold uppercase mt-0.5 text-[#0B0F17] dark:text-[#F4F7FA]">
                 {quickWorkoutPreview.title}
               </h2>
               <p className="text-xs text-[#475569] dark:text-[#94A3B8] font-mono-tabular">
-                ~{quickWorkoutPreview.estimatedMinutes} min · {quickWorkoutPreview.exercises.length} exercises · ~
+                ~{quickWorkoutPreview.estimatedMinutes} min · {quickWorkoutPreview.exercises.length}{' '}
+                {quickWorkoutPreview.exercises.length === 1 ? 'exercise' : 'exercises'} · ~
                 {quickWorkoutPreview.estimatedCalories} kcal est. · {trainLocation}
               </p>
             </div>
@@ -1047,7 +1057,7 @@ export const TrainView: React.FC = () => {
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#F1F5F9] dark:bg-[#0C111B]">
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17]">
             {(['Home', 'Gym'] as const).map((loc) => (
               <button
                 key={loc}
@@ -1074,7 +1084,7 @@ export const TrainView: React.FC = () => {
                   className={`min-h-[44px] rounded-2xl font-mono-tabular text-sm font-extrabold cursor-pointer ${
                     quickMinutes === m
                       ? 'bg-[#E11D48] text-white'
-                      : 'bg-[#F1F5F9] dark:bg-[#0C111B] text-[#475569] dark:text-[#94A3B8]'
+                      : 'bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#475569] dark:text-[#94A3B8]'
                   }`}
                 >
                   {m} min
@@ -1094,7 +1104,7 @@ export const TrainView: React.FC = () => {
                   className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer ${
                     quickFocus === focus
                       ? 'bg-[#E11D48] text-white'
-                      : 'bg-[#F1F5F9] dark:bg-[#0C111B] text-[#475569] dark:text-[#94A3B8]'
+                      : 'bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#475569] dark:text-[#94A3B8]'
                   }`}
                 >
                   {focus}
@@ -1129,14 +1139,14 @@ export const TrainView: React.FC = () => {
           {activeWorkout && currentLiveItem ? (
             <div className="space-y-4">
               {/* Compact Session Top Bar */}
-              <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] p-3 sm:p-4 space-y-2.5">
+              <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-3 sm:p-4 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <button
                       type="button"
                       onClick={() => goBack()}
                       aria-label="Leave live workout"
-                      className="min-h-[44px] min-w-[44px] rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] flex items-center justify-center shrink-0 cursor-pointer"
+                      className="min-h-[44px] min-w-[44px] rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-center shrink-0 cursor-pointer"
                     >
                       <ArrowLeft className="w-4 h-4" />
                     </button>
@@ -1144,7 +1154,7 @@ export const TrainView: React.FC = () => {
                       <div className="text-[11px] font-bold uppercase tracking-wider text-[#E11D48]">
                         Exercise {currentIndex + 1} of {liveExercises.length} · {activeWorkout.location}
                       </div>
-                      <h1 className="font-display text-xl sm:text-2xl font-extrabold uppercase tracking-tight text-[#101828] dark:text-[#F5F7FA] truncate">
+                      <h1 className="font-display text-xl sm:text-2xl font-extrabold uppercase tracking-tight text-[#0B0F17] dark:text-[#F4F7FA] truncate">
                         {activeWorkout.title}
                       </h1>
                     </div>
@@ -1159,7 +1169,7 @@ export const TrainView: React.FC = () => {
                         title="Keep screen awake"
                         className={`min-h-[44px] min-w-[44px] px-2.5 rounded-xl flex items-center justify-center gap-1 cursor-pointer border ${
                           wakeLockActive
-                            ? 'bg-[#C6F432] border-[#C6F432] text-[#101828]'
+                            ? 'bg-[#C6F432] border-[#C6F432] text-[#0B0F17]'
                             : 'border-black/10 dark:border-white/15 text-[#475569] dark:text-[#94A3B8]'
                         }`}
                       >
@@ -1184,7 +1194,7 @@ export const TrainView: React.FC = () => {
                     <button
                       type="button"
                       onClick={toggleWorkoutPause}
-                      className="min-h-[44px] px-3 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] text-[#101828] dark:text-[#F5F7FA] flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#0B0F17] dark:text-[#F4F7FA] flex items-center gap-1.5 cursor-pointer"
                     >
                       {activeWorkout.isPaused ? (
                         <Play className="w-3.5 h-3.5 fill-current text-[#E11D48]" />
@@ -1200,7 +1210,7 @@ export const TrainView: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleRequestFinishWorkout}
-                      className="min-h-[44px] px-3 rounded-xl bg-[#101828] dark:bg-[#1D2738] border border-black/10 dark:border-white/15 text-white font-extrabold cursor-pointer"
+                      className="min-h-[44px] px-3 rounded-xl bg-[#0B0F17] dark:bg-[#151C28] border border-black/10 dark:border-white/15 text-white font-extrabold cursor-pointer"
                     >
                       Finish
                     </button>
@@ -1222,10 +1232,10 @@ export const TrainView: React.FC = () => {
                           isCurrent
                             ? 'bg-[#E11D48] text-white'
                             : done
-                              ? 'bg-[#C6F432] text-[#101828]'
+                              ? 'bg-[#C6F432] text-[#0B0F17]'
                               : partial
                                 ? 'bg-[#10D98A]/20 text-[#10D98A] border border-[#10D98A]/40'
-                                : 'bg-[#F1F5F9] dark:bg-[#0C111B] text-[#475569] dark:text-[#94A3B8]'
+                                : 'bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#475569] dark:text-[#94A3B8]'
                         }`}
                       >
                         {done && <Check className="w-3.5 h-3.5 shrink-0" />}
@@ -1249,17 +1259,17 @@ export const TrainView: React.FC = () => {
                       heightClass="h-[270px] sm:h-[360px]"
                     />
                   ) : (
-                    <div className="h-[270px] sm:h-[360px] rounded-2xl bg-[#0C111B] text-[#F5F7FA] flex flex-col items-center justify-center p-6 text-center border border-white/10">
+                    <div className="h-[270px] sm:h-[360px] rounded-2xl bg-[#0B0F17] text-[#F4F7FA] flex flex-col items-center justify-center p-6 text-center border border-white/10">
                       <Dumbbell className="w-10 h-10 text-[#E11D48] mb-2" />
                       <div className="font-display text-2xl font-bold uppercase">{currentLiveItem.name}</div>
                     </div>
                   )}
 
-                  <div className="p-3.5 rounded-2xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] text-xs space-y-1">
+                  <div className="p-3.5 rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] text-xs space-y-1">
                     <span className="font-extrabold uppercase tracking-wider text-[#E11D48] block">
                       Form Cue
                     </span>
-                    <p className="text-[#101828] dark:text-[#F5F7FA] font-medium leading-relaxed">
+                    <p className="text-[#0B0F17] dark:text-[#F4F7FA] font-medium leading-relaxed">
                       {formCue}
                     </p>
                   </div>
@@ -1289,7 +1299,7 @@ export const TrainView: React.FC = () => {
                   {(progressionHint || !currentIsBodyweightMove) && (
                     <div className="rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/[0.06] dark:border-white/10 p-3 flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#22D3EE]">
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#0e7490] dark:text-[#22D3EE]">
                           {progressionHint ? 'Previous Performance' : 'Working Load'}
                         </div>
                         <div className="text-xs font-semibold text-[#0B0F17] dark:text-[#F4F7FA] truncate">
@@ -1324,7 +1334,7 @@ export const TrainView: React.FC = () => {
 
                   {/* Dedicated Hold Countdown Timer for Isometric/Plank Holds */}
                   {currentIsHold && (
-                    <div className="rounded-2xl bg-[#0C111B] text-[#F5F7FA] border border-[#22D3EE]/35 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                    <div className="rounded-2xl bg-[#0B0F17] text-[#F4F7FA] border border-[#22D3EE]/35 p-3.5 flex flex-wrap items-center justify-between gap-3">
                       <div className="flex items-center gap-3">
                         <div className="w-11 h-11 rounded-xl bg-[#22D3EE]/15 border border-[#22D3EE]/40 flex items-center justify-center shrink-0">
                           <Timer className="w-5 h-5 text-[#22D3EE]" />
@@ -1347,7 +1357,7 @@ export const TrainView: React.FC = () => {
                             if (holdRemaining <= 0) setHoldRemaining(targetHoldSeconds);
                             setHoldRunning((r) => !r);
                           }}
-                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#22D3EE] text-[#0C111B] text-xs font-extrabold cursor-pointer"
+                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#22D3EE] text-[#0B0F17] text-xs font-extrabold cursor-pointer"
                         >
                           {holdRunning ? 'Pause Hold' : holdRemaining === 0 ? 'Restart Hold' : 'Start Hold'}
                         </button>
@@ -1358,7 +1368,7 @@ export const TrainView: React.FC = () => {
                             setHoldRemaining(targetHoldSeconds);
                           }}
                           aria-label="Reset hold timer"
-                          className="min-h-[44px] min-w-[44px] rounded-xl bg-[#1D2738] text-[#F5F7FA] flex items-center justify-center cursor-pointer"
+                          className="min-h-[44px] min-w-[44px] rounded-xl bg-[#151C28] text-[#F4F7FA] flex items-center justify-center cursor-pointer"
                         >
                           <RotateCcw className="w-4 h-4" />
                         </button>
@@ -1390,7 +1400,9 @@ export const TrainView: React.FC = () => {
                           ? 'Next Exercise'
                           : 'Finish Workout'
                         : `Complete Set ${nextSetNum} of ${liveTotalSets} · ${
-                            currentIsHold ? `${targetHoldSeconds}s hold` : `${currentLiveItem.reps} reps`
+                            currentIsHold
+                              ? `${targetHoldSeconds}s hold`
+                              : `${currentLiveItem.reps} ${currentLiveItem.reps === 1 ? 'rep' : 'reps'}`
                           }`}
                     </span>
                   </button>
@@ -1399,7 +1411,7 @@ export const TrainView: React.FC = () => {
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">
                       <span>Set Progress (tap to adjust)</span>
-                      <span className="font-mono-tabular text-[#101828] dark:text-[#F5F7FA]">
+                      <span className="font-mono-tabular text-[#0B0F17] dark:text-[#F4F7FA]">
                         {liveSetsDone}/{liveTotalSets} done
                       </span>
                     </div>
@@ -1414,8 +1426,8 @@ export const TrainView: React.FC = () => {
                             onClick={() => handleToggleCompletedSet(setNum)}
                             className={`min-h-[44px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                               isCompleted
-                                ? 'bg-[#C6F432] text-[#101828]'
-                                : 'bg-[#F1F5F9] dark:bg-[#0C111B] text-[#475569] dark:text-[#94A3B8] border border-black/[0.06] dark:border-white/10'
+                                ? 'bg-[#C6F432] text-[#0B0F17]'
+                                : 'bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#475569] dark:text-[#94A3B8] border border-black/[0.06] dark:border-white/10'
                             }`}
                           >
                             {isCompleted && <Check className="w-3.5 h-3.5" />}
@@ -1455,7 +1467,11 @@ export const TrainView: React.FC = () => {
                           </svg>
                           <Clock
                             className={`w-4 h-4 absolute ${
-                              restActive ? 'text-[#C6F432]' : restPaused ? 'text-[#FF9F43]' : 'text-[#E11D48]'
+                              restActive
+                                ? 'text-[#3f6212] dark:text-[#C6F432]'
+                                : restPaused
+                                  ? 'text-[#b45309] dark:text-[#FF9F43]'
+                                  : 'text-[#E11D48]'
                             }`}
                           />
                         </div>
@@ -1466,9 +1482,9 @@ export const TrainView: React.FC = () => {
                           <div
                             className={`font-mono-tabular text-2xl font-extrabold leading-none ${
                               restActive
-                                ? 'text-[#C6F432]'
+                                ? 'text-[#3f6212] dark:text-[#C6F432]'
                                 : restPaused
-                                  ? 'text-[#FF9F43]'
+                                  ? 'text-[#b45309] dark:text-[#FF9F43]'
                                   : 'text-[#0B0F17] dark:text-[#F4F7FA]'
                             }`}
                           >
@@ -1606,29 +1622,138 @@ export const TrainView: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] p-6 text-center space-y-3">
-              <h2 className="font-display text-2xl font-extrabold uppercase">No Workout Running</h2>
-              <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
-                Pick a muscle in Arena, build a Quick Train session, or tap an exercise to start.
-              </p>
-              <div className="flex flex-wrap justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setTrainSubMode('quick')}
-                  className="min-h-[44px] px-5 py-2 rounded-xl bg-[#E11D48] text-white text-xs font-extrabold cursor-pointer"
-                >
-                  Open Quick Train
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveSection('today')}
-                  className="min-h-[44px] px-5 py-2 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] text-xs font-bold cursor-pointer"
-                >
-                  Back to Arena
-                </button>
+            <div className="space-y-3">
+              <div className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-6 text-center space-y-3">
+                <h2 className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
+                  No Workout Running
+                </h2>
+                <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
+                  Pick a muscle in Arena, build a Quick Train session, or tap an exercise below to begin.
+                </p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTrainSubMode('quick')}
+                    className="min-h-[44px] px-5 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold cursor-pointer transition-colors"
+                  >
+                    Open Quick Train
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('today')}
+                    className="min-h-[44px] px-5 py-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#0B0F17] dark:text-[#F4F7FA] text-xs font-bold cursor-pointer"
+                  >
+                    Back to Arena
+                  </button>
+                </div>
               </div>
+
+              {workoutHistory.length > 0 && (() => {
+                const latestLog = workoutHistory[0];
+                const repeatExercises = (Array.isArray(latestLog.exercises) ? latestLog.exercises : [])
+                  .map((item) => lookupExerciseById(item.exerciseId))
+                  .filter((ex): ex is NonNullable<typeof ex> => Boolean(ex));
+                return (
+                  <div className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#0e7490] dark:text-[#22D3EE]">
+                        Recent Session
+                      </div>
+                      <h3 className="font-display text-xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA] truncate">
+                        {latestLog.title}
+                      </h3>
+                      <p className="text-xs text-[#475569] dark:text-[#94A3B8] font-mono-tabular">
+                        {latestLog.durationMinutes} min · {latestLog.totalSets}{' '}
+                        {latestLog.totalSets === 1 ? 'set' : 'sets'} · {latestLog.location}
+                      </p>
+                    </div>
+                    {repeatExercises.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          startQuickWorkout(
+                            repeatExercises,
+                            latestLog.title,
+                            latestLog.location === 'Home' ? 'Home' : 'Gym',
+                            latestLog.splitType || 'Full Body'
+                          )
+                        }
+                        className="min-h-[44px] px-4 py-2 rounded-xl bg-[#C6F432] hover:bg-[#b5e424] text-[#0B0F17] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Repeat Last Session</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           )}
+
+          {/* Accessible Gym Exercise Sections directly below Live/Recent Workout */}
+          <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#E11D48]">
+                  {trainLocation} Library · {liveBrowseExercises.length}{' '}
+                  {liveBrowseExercises.length === 1 ? 'Exercise' : 'Exercises'}
+                </div>
+                <h2 className="font-display text-xl sm:text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
+                  Gym Exercise Sections
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTrainSubMode('exercises')}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/[0.08] dark:border-white/10 text-xs font-extrabold text-[#0B0F17] dark:text-[#F4F7FA] hover:border-[#E11D48] cursor-pointer transition-colors"
+              >
+                Open Full Filters
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              {(['All', ...ELEVEN_MUSCLE_REGIONS] as const).map((region) => (
+                <button
+                  key={`live-sec-${region}`}
+                  type="button"
+                  onClick={() => setLiveBrowseRegion(region)}
+                  className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                    liveBrowseRegion === region
+                      ? 'bg-[#E11D48] text-white'
+                      : 'bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#475569] dark:text-[#94A3B8] hover:text-[#0B0F17] dark:hover:text-[#F4F7FA]'
+                  }`}
+                >
+                  {region === 'All' ? 'All Muscles' : region}
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-2.5 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
+              {liveBrowseExercises.slice(0, 12).map((ex) => (
+                <ExercisePanelCard
+                  key={`live-browse-${trainLocation}-${ex.id}`}
+                  exercise={ex}
+                  variant="row"
+                  bodyweightOnly={trainLocation === 'Home'}
+                />
+              ))}
+            </div>
+
+            {liveBrowseExercises.length > 12 && (
+              <div className="pt-1 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedMuscleRegion(liveBrowseRegion);
+                    setTrainSubMode('exercises');
+                  }}
+                  className="min-h-[44px] px-5 py-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/[0.08] dark:border-white/10 text-xs font-extrabold text-[#0B0F17] dark:text-[#F4F7FA] hover:border-[#E11D48] cursor-pointer transition-colors"
+                >
+                  View all {liveBrowseExercises.length} {liveBrowseRegion === 'All' ? '' : `${liveBrowseRegion} `}exercises
+                </button>
+              </div>
+            )}
+          </section>
         </div>
       )}
 
@@ -1639,7 +1764,7 @@ export const TrainView: React.FC = () => {
           onClick={() => setFinishModalOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/10 dark:border-white/15 p-5 pb-safe space-y-4 shadow-2xl"
+            className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/15 p-5 pb-safe space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start gap-3">
@@ -1647,7 +1772,7 @@ export const TrainView: React.FC = () => {
                 <AlertCircle className="w-5 h-5 text-[#E11D48]" />
               </div>
               <div className="space-y-1">
-                <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F5F7FA]">
+                <h2 className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
                   {completionSummary.hasAnyCompletedSet
                     ? 'Finish your workout?'
                     : 'No sets completed yet.'}
@@ -1678,7 +1803,7 @@ export const TrainView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setFinishModalOpen(false)}
-                className="w-full min-h-[46px] rounded-2xl bg-[#F1F5F9] dark:bg-[#0C111B] text-[#101828] dark:text-[#F5F7FA] text-xs font-extrabold cursor-pointer"
+                className="w-full min-h-[46px] rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#0B0F17] dark:text-[#F4F7FA] text-xs font-extrabold cursor-pointer"
               >
                 Continue Workout
               </button>
@@ -1711,7 +1836,7 @@ export const TrainView: React.FC = () => {
                   <Trophy className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#C6F432]">
+                  <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#3f6212] dark:text-[#C6F432]">
                     Session Saved · +{completionSummaryModal.earnedXp} XP
                   </div>
                   <h2 className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
@@ -1743,12 +1868,13 @@ export const TrainView: React.FC = () => {
               <div className="p-3 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17]">
                 <div className="text-[10px] font-bold uppercase text-[#64748B]">Total Sets</div>
                 <div className="font-mono-tabular text-xl font-extrabold text-[#0B0F17] dark:text-[#F4F7FA]">
-                  {completionSummaryModal.log.totalSets} sets
+                  {completionSummaryModal.log.totalSets}{' '}
+                  {completionSummaryModal.log.totalSets === 1 ? 'set' : 'sets'}
                 </div>
               </div>
               <div className="p-3 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17]">
                 <div className="text-[10px] font-bold uppercase text-[#64748B]">Recorded Volume</div>
-                <div className="font-mono-tabular text-xl font-extrabold text-[#22D3EE]">
+                <div className="font-mono-tabular text-xl font-extrabold text-[#0e7490] dark:text-[#22D3EE]">
                   {computeWorkoutLogVolumeKg(completionSummaryModal.log) > 0
                     ? `${computeWorkoutLogVolumeKg(completionSummaryModal.log).toLocaleString()} kg`
                     : 'Bodyweight'}
@@ -1756,7 +1882,7 @@ export const TrainView: React.FC = () => {
               </div>
               <div className="p-3 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17]">
                 <div className="text-[10px] font-bold uppercase text-[#64748B]">Est. Burn</div>
-                <div className="font-mono-tabular text-xl font-extrabold text-[#FF9F43] flex items-center gap-1">
+                <div className="font-mono-tabular text-xl font-extrabold text-[#b45309] dark:text-[#FF9F43] flex items-center gap-1">
                   <Flame className="w-4 h-4" />
                   <span>~{completionSummaryModal.log.estimatedCalories} kcal</span>
                 </div>
@@ -1765,7 +1891,7 @@ export const TrainView: React.FC = () => {
 
             {completionSummaryModal.newPrs.length > 0 && (
               <div className="p-3 rounded-2xl bg-[#C6F432]/15 border border-[#C6F432]/40 space-y-1.5">
-                <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#4d7c0f] dark:text-[#C6F432]">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#3f6212] dark:text-[#C6F432]">
                   New Personal Records Hit
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -1796,7 +1922,7 @@ export const TrainView: React.FC = () => {
                   setCompletionSummaryModal(null);
                   setActiveSection('progress');
                 }}
-                className="min-h-[44px] rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-extrabold text-[#22D3EE] cursor-pointer"
+                className="min-h-[44px] rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-extrabold text-[#0e7490] dark:text-[#22D3EE] cursor-pointer"
               >
                 View Progress
               </button>
@@ -1853,7 +1979,7 @@ export const TrainView: React.FC = () => {
                   <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#475569] dark:text-[#94A3B8] flex items-center justify-between">
                     <span>{group.label}</span>
                     {group.isCardio && (
-                      <span className="text-[10px] font-semibold text-[#22D3EE]">Conditioning</span>
+                      <span className="text-[10px] font-semibold text-[#0e7490] dark:text-[#22D3EE]">Conditioning</span>
                     )}
                   </div>
                   <div className="grid grid-cols-2 gap-2">

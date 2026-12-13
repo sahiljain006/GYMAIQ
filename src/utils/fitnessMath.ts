@@ -900,12 +900,24 @@ export function getSmartProgressionHint(
 ): SmartProgressionHint | null {
   const safeWorkouts = Array.isArray(workoutHistory) ? workoutHistory : [];
   const safePrs = personalRecords && typeof personalRecords === 'object' ? personalRecords : {};
+  const catalogMatch = EXERCISES.find((e) => e.id === exerciseId);
 
   for (const w of safeWorkouts) {
     const match = Array.isArray(w?.exercises) ? w.exercises.find((e) => e.exerciseId === exerciseId) : undefined;
     if (match) {
       const lastW = match.weightKg || 0;
       const lastR = match.repsPerSet || defaultReps;
+      const isHold = Boolean(match.isHold || match.movementType === 'hold' || catalogMatch?.isHoldExercise);
+      if (isHold) {
+        const nextHold = lastR + 5;
+        return {
+          lastWeightKg: lastW,
+          lastReps: lastR,
+          suggestedWeightKg: lastW,
+          suggestedReps: nextHold,
+          label: `Last: ${lastR}s hold · Aim ${nextHold}s hold`,
+        };
+      }
       if (lastW > 0) {
         const hitTarget = lastR >= defaultReps;
         const suggestedWeightKg = hitTarget ? Math.round((lastW + 2.5) * 2) / 2 : lastW;
@@ -917,26 +929,37 @@ export function getSmartProgressionHint(
           suggestedReps,
           label: hitTarget
             ? `Last: ${lastW} kg × ${lastR} · Try ${suggestedWeightKg} kg`
-            : `Last: ${lastW} kg × ${lastR} · Aim ${suggestedReps} reps`,
+            : `Last: ${lastW} kg × ${lastR} · Aim ${suggestedReps} ${suggestedReps === 1 ? 'rep' : 'reps'}`,
         };
       }
+      const nextReps = lastR + 1;
       return {
         lastWeightKg: 0,
         lastReps: lastR,
         suggestedWeightKg: 0,
-        suggestedReps: lastR + 1,
-        label: `Last: ${lastR} reps · Aim ${lastR + 1} clean reps`,
+        suggestedReps: nextReps,
+        label: `Last: ${lastR} ${lastR === 1 ? 'rep' : 'reps'} · Aim ${nextReps} clean ${nextReps === 1 ? 'rep' : 'reps'}`,
       };
     }
   }
   const pr = safePrs[exerciseId];
   if (pr) {
+    const isHold = Boolean(catalogMatch?.isHoldExercise);
+    if (isHold) {
+      return {
+        lastWeightKg: pr.weightKg,
+        lastReps: pr.reps,
+        suggestedWeightKg: pr.weightKg,
+        suggestedReps: pr.reps + 5,
+        label: `PR ${pr.reps}s hold · +5s`,
+      };
+    }
     return {
       lastWeightKg: pr.weightKg,
       lastReps: pr.reps,
       suggestedWeightKg: pr.weightKg > 0 ? pr.weightKg + 2.5 : 0,
       suggestedReps: pr.reps + 1,
-      label: pr.weightKg > 0 ? `PR ${pr.weightKg} kg × ${pr.reps} · Beat it` : `PR ${pr.reps} reps · +1 rep`,
+      label: pr.weightKg > 0 ? `PR ${pr.weightKg} kg × ${pr.reps} · Beat it` : `PR ${pr.reps} ${pr.reps === 1 ? 'rep' : 'reps'} · +1 rep`,
     };
   }
   return null;

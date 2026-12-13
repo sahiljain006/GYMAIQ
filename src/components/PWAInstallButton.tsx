@@ -49,8 +49,8 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = fa
 
   if (installed) {
     return (
-      <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#142131] dark:text-[#F5F7FA]">
-        <CheckCircle2 className="w-4 h-4 text-[#C91F46]" />
+      <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B0F17] dark:text-[#F4F7FA]">
+        <CheckCircle2 className="w-4 h-4 text-[#E11D48]" />
         <span>Installed on Device</span>
       </div>
     );
@@ -59,7 +59,7 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = fa
   if (!deferredPrompt) {
     if (compact) return null;
     return (
-      <div className="text-xs text-[#4B5B70] dark:text-[#B5C1D0]">
+      <div className="text-xs text-[#475569] dark:text-[#94A3B8]">
         Installable PWA ready via browser menu (&ldquo;Add to Home Screen&rdquo;).
       </div>
     );
@@ -69,7 +69,7 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = fa
     <button
       type="button"
       onClick={handleInstall}
-      className="min-h-[44px] px-4 py-2 rounded-2xl bg-[#C91F46] hover:bg-[#a9193a] text-white text-xs font-extrabold flex items-center gap-2 cursor-pointer whitespace-nowrap"
+      className="min-h-[44px] px-4 py-2 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold flex items-center gap-2 cursor-pointer whitespace-nowrap"
     >
       <Download className="w-4 h-4" />
       <span>Install GYMAIQ App</span>

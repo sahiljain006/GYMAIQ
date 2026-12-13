@@ -56,8 +56,12 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
   const isVisibleRef = useRef(true);
   isVisibleRef.current = isVisible;
 
-  const [isPlaying, setIsPlaying] = useState(true);
-  const isPlayingRef = useRef(true);
+  const [isPlaying, setIsPlaying] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      ? false
+      : true
+  );
+  const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
 
   const [playbackSpeed, setPlaybackSpeed] = useState<0.5 | 1>(1);
@@ -182,14 +186,10 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
     fillLight.position.set(2.4, 1.8, -2.0);
     scene.add(fillLight);
 
-    const grid = new THREE.GridHelper(3.4, 14, 0x475569, 0x1e293b);
-    grid.position.y = 0.003;
-    scene.add(grid);
-
     const floorGeo = new THREE.CircleGeometry(1.75, 48);
     const floorMat = new THREE.MeshStandardMaterial({
       color: theme === 'dark' ? 0x151c28 : 0xe2e8f0,
-      roughness: 0.68,
+      roughness: 0.72,
       metalness: 0.14,
     });
     floorMatRef.current = floorMat;
@@ -198,16 +198,16 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
     floor.receiveShadow = true;
     scene.add(floor);
 
-    const ringGeo = new THREE.RingGeometry(1.02, 1.08, 64);
+    const ringGeo = new THREE.RingGeometry(1.69, 1.74, 64);
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0xe11d48,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.24,
     });
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.006;
+    ring.position.y = 0.005;
     scene.add(ring);
 
     const rig = buildAthleticHumanRig(theme);
@@ -394,7 +394,7 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
           <button
             type="button"
             onClick={() => setIsFullscreen(false)}
-            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer text-[#142131] dark:text-[#F4F7FA]"
+            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer text-[#0B0F17] dark:text-[#F4F7FA]"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Back</span>
@@ -403,7 +403,7 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
             <div className="text-[11px] font-bold uppercase tracking-wider text-[#E11D48]">
               {phase}
             </div>
-            <div className="font-display text-xl font-bold uppercase tracking-tight truncate text-[#142131] dark:text-[#F4F7FA]">
+            <div className="font-display text-xl font-bold uppercase tracking-tight truncate text-[#0B0F17] dark:text-[#F4F7FA]">
               {exercise.name}
             </div>
           </div>
@@ -411,7 +411,7 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
             type="button"
             onClick={() => setIsFullscreen(false)}
             aria-label="Exit fullscreen 3D view"
-            className="min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/10 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer text-[#142131] dark:text-[#F4F7FA]"
+            className="min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/10 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer text-[#0B0F17] dark:text-[#F4F7FA]"
           >
             <Minimize2 className="w-4 h-4" />
           </button>
@@ -440,7 +440,7 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
           <button
             type="button"
             onClick={() => setIsPlaying((p) => !p)}
-            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] hover:bg-black/5 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer text-[#142131] dark:text-[#F4F7FA]"
+            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] hover:bg-black/5 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer text-[#0B0F17] dark:text-[#F4F7FA]"
           >
             {isPlaying ? (
               <Pause className="w-4 h-4 text-[#E11D48]" />
@@ -453,7 +453,7 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
           <button
             type="button"
             onClick={replayDemo}
-            className="min-h-[44px] px-3 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] hover:bg-black/5 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer text-[#142131] dark:text-[#F4F7FA]"
+            className="min-h-[44px] px-3 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] hover:bg-black/5 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer text-[#0B0F17] dark:text-[#F4F7FA]"
           >
             <RotateCcw className="w-3.5 h-3.5 text-[#475569] dark:text-[#94A3B8]" />
             <span>Replay</span>
@@ -465,7 +465,7 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
             className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-mono-tabular font-bold cursor-pointer transition-colors ${
               playbackSpeed === 0.5
                 ? 'bg-[#E11D48] border-[#E11D48] text-white'
-                : 'bg-[#FFFFFF] dark:bg-[#151C28] border-black/10 dark:border-white/10 text-[#142131] dark:text-[#F4F7FA]'
+                : 'bg-[#FFFFFF] dark:bg-[#151C28] border-black/10 dark:border-white/10 text-[#0B0F17] dark:text-[#F4F7FA]'
             }`}
             aria-label="Toggle playback speed"
           >
@@ -483,7 +483,7 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
               className={`min-h-[44px] px-2.5 py-2 rounded-xl border text-[11px] font-bold uppercase tracking-wider cursor-pointer transition-colors ${
                 cameraPreset === preset
                   ? 'bg-[#C6F432] border-[#C6F432] text-[#0B0F17]'
-                  : 'bg-[#FFFFFF] dark:bg-[#151C28] border-black/10 dark:border-white/10 text-[#475569] dark:text-[#94A3B8] hover:text-[#142131] dark:hover:text-[#F4F7FA]'
+                  : 'bg-[#FFFFFF] dark:bg-[#151C28] border-black/10 dark:border-white/10 text-[#475569] dark:text-[#94A3B8] hover:text-[#0B0F17] dark:hover:text-[#F4F7FA]'
               }`}
             >
               {preset === 'default' ? '3/4' : preset}
@@ -504,7 +504,7 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
               type="button"
               onClick={() => setIsFullscreen(true)}
               aria-label="Fullscreen 3D view"
-              className="min-h-[44px] min-w-[44px] px-2.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] hover:bg-black/5 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer text-[#142131] dark:text-[#F4F7FA]"
+              className="min-h-[44px] min-w-[44px] px-2.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] hover:bg-black/5 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer text-[#0B0F17] dark:text-[#F4F7FA]"
             >
               <Maximize2 className="w-3.5 h-3.5 text-[#22D3EE]" />
             </button>
@@ -513,7 +513,7 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
           <button
             type="button"
             onClick={() => setShowMusclesWorked((v) => !v)}
-            className="min-h-[44px] px-3 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] hover:bg-black/5 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer text-[#142131] dark:text-[#F4F7FA]"
+            className="min-h-[44px] px-3 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] hover:bg-black/5 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer text-[#0B0F17] dark:text-[#F4F7FA]"
           >
             <Activity className="w-3.5 h-3.5 text-[#E11D48]" />
             <span>Muscles</span>
@@ -529,8 +529,8 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
             <span className="font-bold text-[#E11D48]">{phase}</span>
             <span className="text-[11px] text-[#475569] dark:text-[#94A3B8]">Drag 3D stage to rotate · Scroll to zoom</span>
           </div>
-          <div className="text-[#142131] dark:text-[#F4F7FA]">
-            <strong className="text-[#C6F432] dark:text-[#C6F432]">Primary:</strong>{' '}
+          <div className="text-[#0B0F17] dark:text-[#F4F7FA]">
+            <strong className="text-[#3f6212] dark:text-[#C6F432]">Primary:</strong>{' '}
             {targetMeta?.name || exercise.targetMuscle.replace(/_/g, ' ')}
           </div>
           {secondaryNames.length > 0 && (

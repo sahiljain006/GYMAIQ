@@ -231,9 +231,12 @@ export const TodayView: React.FC = () => {
     if (safeWorkouts.length >= 10) return { title: 'Double-Digit Club', detail: `${safeWorkouts.length} sessions logged` };
     if (personalRecordsList.length > 0) {
       const top = personalRecordsList[0];
+      const repLabel = top.isHold
+        ? `${top.reps}s hold`
+        : `${top.reps} ${top.reps === 1 ? 'rep' : 'reps'}`;
       return {
         title: `Top Lift: ${top.name}`,
-        detail: top.weightKg > 0 ? `${top.weightKg} kg × ${top.reps} reps` : `${top.reps} reps best`,
+        detail: top.weightKg > 0 ? `${top.weightKg} kg × ${repLabel}` : `${repLabel} best`,
       };
     }
     if (safeWorkouts.length >= 1) return { title: 'First Session Logged', detail: 'Momentum unlocked' };
@@ -313,13 +316,15 @@ export const TodayView: React.FC = () => {
 
   const waterTargetMl = 2500;
 
+  const waterPct = Math.min(100, Math.round((todayFuelTotals.waterMl / waterTargetMl) * 100));
+
   return (
     <div className="space-y-4 sm:space-y-5">
-      {/* ==================== (A) STUDIO ARENA HERO + INTERACTIVE 3D ATHLETE ==================== */}
-      <section className="rounded-3xl bg-arena-studio border border-black/[0.08] dark:border-white/[0.08] text-[#101828] dark:text-[#F4F7FA] p-5 sm:p-7 shadow-xl overflow-hidden">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-center">
+      {/* ==================== (1) STUDIO ARENA HERO + INTERACTIVE 3D ATHLETE ==================== */}
+      <section className="rounded-3xl bg-arena-studio border border-black/[0.08] dark:border-white/[0.08] text-[#0B0F17] dark:text-[#F4F7FA] p-4 sm:p-7 shadow-xl overflow-hidden">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-center">
           {/* Left Studio Copy */}
-          <div className="lg:col-span-6 space-y-3.5 sm:space-y-4">
+          <div className="lg:col-span-6 space-y-3 sm:space-y-4">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#E11D48]">
                 <span>GYMAIQ ARENA</span>
@@ -329,18 +334,18 @@ export const TodayView: React.FC = () => {
                 </span>
               </div>
 
-              <h1 className="font-display text-[42px] sm:text-[56px] lg:text-[62px] font-extrabold uppercase tracking-tight leading-[0.94]">
+              <h1 className="font-display text-[36px] sm:text-[54px] lg:text-[62px] font-extrabold uppercase tracking-tight leading-[0.94]">
                 TRAIN SMARTER.
                 <span className="block text-[#E11D48]">OWN EVERY REP.</span>
               </h1>
             </div>
 
             <p className="text-sm sm:text-[15px] text-[#475569] dark:text-[#94A3B8] max-w-lg leading-relaxed">
-              Your AI-powered fitness companion. Explore exercises in 3D, train with personalised AI coaching and track your progress — all built around you.
+              Personalised workouts, immersive 3D guidance and intelligent progress tracking — tailored to your fitness goals.
             </p>
 
             {/* Single Primary CTA ONLY */}
-            <div className="pt-1">
+            <div className="pt-0.5">
               {activeWorkout ? (
                 <button
                   type="button"
@@ -348,7 +353,7 @@ export const TodayView: React.FC = () => {
                     setTrainSubMode('live');
                     setActiveSection('train');
                   }}
-                  className="min-h-[50px] px-6 py-3 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs sm:text-sm font-extrabold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer shadow-lg transition-colors"
+                  className="min-h-[48px] px-6 py-3 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs sm:text-sm font-extrabold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer shadow-lg transition-colors"
                 >
                   <Play className="w-4 h-4 fill-current" />
                   <span>RESUME WORKOUT</span>
@@ -356,15 +361,11 @@ export const TodayView: React.FC = () => {
               ) : (
                 <button
                   type="button"
-                  onClick={() =>
-                    startQuickWorkout(
-                      smartDailyWorkout.exercises,
-                      smartDailyWorkout.title,
-                      trainLocation,
-                      smartDailyWorkout.focusLabel
-                    )
-                  }
-                  className="min-h-[50px] px-6 py-3 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs sm:text-sm font-extrabold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer shadow-lg transition-colors"
+                  onClick={() => {
+                    setTrainSubMode('exercises');
+                    setActiveSection('train');
+                  }}
+                  className="min-h-[48px] px-6 py-3 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs sm:text-sm font-extrabold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer shadow-lg transition-colors"
                 >
                   <Play className="w-4 h-4 fill-current" />
                   <span>START TRAINING</span>
@@ -375,7 +376,7 @@ export const TodayView: React.FC = () => {
 
           {/* Right: Clean Interactive 3D Athlete (Zero Floating Button Clutter) */}
           <div className="lg:col-span-6 flex flex-col items-center">
-            <div className="w-full h-[320px] sm:h-[380px] lg:h-[400px]">
+            <div className="w-full h-[250px] sm:h-[360px] lg:h-[400px]">
               <AnatomyViewer3D
                 heroMode={true}
                 theme={theme === 'light' ? 'light' : 'dark'}
@@ -389,7 +390,7 @@ export const TodayView: React.FC = () => {
             </div>
 
             <div className="mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-[#475569] dark:text-[#94A3B8]">
-              <span className="font-semibold text-[#C6F432] dark:text-[#C6F432] bg-[#0B0F17] px-2 py-0.5 rounded-md">
+              <span className="font-bold text-[#0B0F17] bg-[#C6F432] px-2.5 py-1 rounded-md">
                 Tap a muscle to train.
               </span>
               {!hasDragged3D && (
@@ -402,7 +403,7 @@ export const TodayView: React.FC = () => {
                 type="button"
                 onClick={() => setMusclePickerOpen((v) => !v)}
                 aria-expanded={musclePickerOpen}
-                className="text-[11px] font-bold underline decoration-dotted underline-offset-4 hover:text-[#E11D48] cursor-pointer"
+                className="min-h-[44px] px-2.5 text-xs font-bold underline decoration-dotted underline-offset-4 text-[#0B0F17] dark:text-[#F4F7FA] hover:text-[#E11D48] inline-flex items-center cursor-pointer"
               >
                 {musclePickerOpen ? 'Hide muscle list' : 'Muscle list'}
               </button>
@@ -423,10 +424,10 @@ export const TodayView: React.FC = () => {
                     handleSelect3DMesh(item.muscleId);
                     setMusclePickerOpen(false);
                   }}
-                  className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
+                  className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
                     active
                       ? 'bg-[#C6F432] text-[#0B0F17]'
-                      : 'bg-white/75 dark:bg-[#151C28] text-[#101828] dark:text-[#F4F7FA] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#E11D48]/60'
+                      : 'bg-white/80 dark:bg-[#151C28] text-[#0B0F17] dark:text-[#F4F7FA] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#E11D48]/60'
                   }`}
                 >
                   {item.region}
@@ -520,7 +521,7 @@ export const TodayView: React.FC = () => {
               <Camera className="w-5 h-5 text-[#22D3EE]" />
             </div>
             <div className="min-w-0">
-              <div className="font-display text-lg font-extrabold uppercase tracking-tight text-[#101828] dark:text-[#F4F7FA]">
+              <div className="font-display text-lg font-extrabold uppercase tracking-tight text-[#0B0F17] dark:text-[#F4F7FA]">
                 Scan Equipment
               </div>
               <div className="text-xs text-[#475569] dark:text-[#94A3B8] truncate">
@@ -541,7 +542,7 @@ export const TodayView: React.FC = () => {
               <Sparkles className="w-5 h-5 text-[#A78BFA]" />
             </div>
             <div className="min-w-0">
-              <div className="font-display text-lg font-extrabold uppercase tracking-tight text-[#101828] dark:text-[#F4F7FA]">
+              <div className="font-display text-lg font-extrabold uppercase tracking-tight text-[#0B0F17] dark:text-[#F4F7FA]">
                 Ask AI Coach
               </div>
               <div className="text-xs text-[#475569] dark:text-[#94A3B8] truncate">
@@ -561,7 +562,7 @@ export const TodayView: React.FC = () => {
               <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#0B0F17] bg-[#C6F432] inline-block px-2 py-0.5 rounded-md">
                 Active Session In Progress
               </div>
-              <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F4F7FA] truncate">
+              <h2 className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA] truncate">
                 {activeWorkout.title}
               </h2>
               <p className="text-xs text-[#475569] dark:text-[#94A3B8] font-mono-tabular">
@@ -584,16 +585,16 @@ export const TodayView: React.FC = () => {
         ) : trainedToday ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1 min-w-0">
-              <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#C6F432]">
+              <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#3f6212] dark:text-[#C6F432]">
                 <Award className="w-4 h-4" />
                 <span>Completed Today</span>
               </div>
-              <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F4F7FA]">
+              <h2 className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
                 {COMPLETION_GREETING}
               </h2>
               <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
                 Logged {todaysCompletedWorkouts[0].title} ({todaysCompletedWorkouts[0].durationMinutes} min ·{' '}
-                {todaysCompletedWorkouts[0].totalSets} sets). Prioritise protein and hydration now.
+                {todaysCompletedWorkouts[0].totalSets} {todaysCompletedWorkouts[0].totalSets === 1 ? 'set' : 'sets'}). Prioritise protein and hydration now.
               </p>
             </div>
             <button
@@ -612,7 +613,7 @@ export const TodayView: React.FC = () => {
                 <Target className="w-3.5 h-3.5" />
                 <span>Today&apos;s Workout · {profile.trainingLocation === 'Home' ? 'Home' : 'Gym'}</span>
               </div>
-              <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F4F7FA]">
+              <h2 className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
                 {smartDailyWorkout.title}
               </h2>
               <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
@@ -645,7 +646,7 @@ export const TodayView: React.FC = () => {
           <div className="pt-3 mt-1 border-t border-black/[0.06] dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="text-[#475569] dark:text-[#94A3B8]">
               Optional catch-up: move {missedSuggestion.missedDay.dayLabel}&apos;s{' '}
-              <strong className="text-[#101828] dark:text-[#F4F7FA]">{missedSuggestion.missedDay.focus}</strong> to{' '}
+              <strong className="text-[#0B0F17] dark:text-[#F4F7FA]">{missedSuggestion.missedDay.focus}</strong> to{' '}
               {missedSuggestion.suggestedTargetDay.dayLabel}?
             </span>
             <div className="flex flex-wrap gap-2">
@@ -688,7 +689,7 @@ export const TodayView: React.FC = () => {
               <Zap className="w-3.5 h-3.5" />
               <span>Quick Train · {trainLocation} Mode</span>
             </div>
-            <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F4F7FA]">
+            <h2 className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
               Fit a Session Into Any Schedule
             </h2>
           </div>
@@ -715,7 +716,7 @@ export const TodayView: React.FC = () => {
               className={`min-h-[44px] rounded-xl font-mono-tabular text-xs sm:text-sm font-extrabold cursor-pointer transition-colors ${
                 quickMinutes === min
                   ? 'bg-[#E11D48] text-white'
-                  : 'bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#475569] dark:text-[#94A3B8] hover:text-[#101828] dark:hover:text-[#F4F7FA]'
+                  : 'bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#475569] dark:text-[#94A3B8] hover:text-[#0B0F17] dark:hover:text-[#F4F7FA]'
               }`}
             >
               {min} MIN
@@ -742,7 +743,7 @@ export const TodayView: React.FC = () => {
 
         <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-0.5 min-w-0 flex-1">
-            <div className="text-sm font-extrabold text-[#101828] dark:text-[#F4F7FA]">
+            <div className="text-sm font-extrabold text-[#0B0F17] dark:text-[#F4F7FA]">
               {quickTrainPreview.title}
             </div>
             <div className="text-xs text-[#475569] dark:text-[#94A3B8] font-mono-tabular">
@@ -772,18 +773,18 @@ export const TodayView: React.FC = () => {
         </div>
       </section>
 
-      {/* ==================== (E) INTERACTIVE WEEKLY MOMENTUM + (F) MUSCLE RECOVERY ==================== */}
+      {/* ==================== (5) INTERACTIVE WEEKLY MOMENTUM + (6) MUSCLE RECOVERY ==================== */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* (E) Interactive Weekly Momentum */}
+        {/* (5) Interactive Weekly Momentum */}
         <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 shadow-sm">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#C6F432] flex items-center gap-1.5">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#3f6212] dark:text-[#C6F432] flex items-center gap-1.5">
                 <Flame className="w-3.5 h-3.5" />
                 <span>Weekly Momentum</span>
               </div>
-              <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F4F7FA]">
-                {weeklyMomentum.completedCount}/{weeklyMomentum.targetCount} Workouts This Week
+              <h2 className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
+                {weeklyMomentum.completedCount}/{weeklyMomentum.targetCount} {weeklyMomentum.targetCount === 1 ? 'Workout' : 'Workouts'} This Week
               </h2>
             </div>
 
@@ -803,6 +804,7 @@ export const TodayView: React.FC = () => {
               const isTodayPending = day.status === 'today-pending';
               const dayLogs = safeWorkouts.filter((w) => w.dateStr === day.dateStr);
               const clickable = dayLogs.length > 0;
+              const barPct = isCompleted ? Math.min(100, Math.max(30, Math.round((day.minutes / 45) * 100))) : isTodayPending ? 18 : 0;
               return (
                 <button
                   key={day.dateStr}
@@ -818,25 +820,33 @@ export const TodayView: React.FC = () => {
                   }
                   title={clickable ? `Review ${day.dayLabel} workout` : undefined}
                   className={`p-2 rounded-xl text-center border transition-colors ${
-                    clickable ? 'cursor-pointer hover:border-[#C6F432]' : 'cursor-default'
+                    clickable ? 'cursor-pointer hover:border-[#3f6212] dark:hover:border-[#C6F432]' : 'cursor-default'
                   } ${
                     isCompleted
-                      ? 'bg-[#C6F432]/15 border-[#C6F432]/55 text-[#101828] dark:text-[#F4F7FA]'
+                      ? 'bg-[#C6F432]/20 border-[#65a30d]/45 dark:border-[#C6F432]/55 text-[#0B0F17] dark:text-[#F4F7FA]'
                       : isTodayPending
-                        ? 'bg-[#E11D48]/12 border-[#E11D48]/45 text-[#101828] dark:text-[#F4F7FA]'
+                        ? 'bg-[#E11D48]/12 border-[#E11D48]/45 text-[#0B0F17] dark:text-[#F4F7FA]'
                         : 'bg-[#F4F7FA] dark:bg-[#0B0F17] border-black/[0.05] dark:border-white/[0.06] text-[#475569] dark:text-[#94A3B8]'
                   }`}
                 >
                   <div className="text-[10px] font-bold uppercase">{day.dayLabel}</div>
                   <div className="mt-1 flex items-center justify-center h-5">
                     {isCompleted ? (
-                      <Check className="w-4 h-4 text-[#C6F432]" />
+                      <Check className="w-4 h-4 text-[#3f6212] dark:text-[#C6F432]" />
                     ) : isTodayPending ? (
                       <span className="text-[10px] font-extrabold text-[#E11D48]">TODAY</span>
                     ) : day.status === 'rest' ? (
                       <span className="text-[10px] opacity-70">Rest</span>
                     ) : (
                       <span className="text-[10px] opacity-40">–</span>
+                    )}
+                  </div>
+                  <div className="mt-1 w-full h-1 rounded-full bg-black/[0.06] dark:bg-white/[0.08] overflow-hidden">
+                    {barPct > 0 && (
+                      <div
+                        className={`h-full rounded-full ${isCompleted ? 'bg-[#65a30d] dark:bg-[#C6F432]' : 'bg-[#E11D48]'}`}
+                        style={{ width: `${barPct}%` }}
+                      />
                     )}
                   </div>
                 </button>
@@ -851,7 +861,7 @@ export const TodayView: React.FC = () => {
             </div>
             <div className="p-2.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between">
               <span className="text-[#475569] dark:text-[#94A3B8]">Streak</span>
-              <span className="font-mono-tabular font-extrabold text-[#FF9F43]">
+              <span className="font-mono-tabular font-extrabold text-[#c2410c] dark:text-[#FF9F43]">
                 {streakDays} {streakDays === 1 ? 'day' : 'days'}
               </span>
             </div>
@@ -863,15 +873,15 @@ export const TodayView: React.FC = () => {
           )}
         </section>
 
-        {/* (F) Muscle Recovery */}
+        {/* (6) Muscle Recovery */}
         <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 shadow-sm">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#A78BFA] flex items-center gap-1.5">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#7c3aed] dark:text-[#A78BFA] flex items-center gap-1.5">
                 <Activity className="w-3.5 h-3.5" />
                 <span>Muscle Recovery</span>
               </div>
-              <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F4F7FA]">
+              <h2 className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
                 Readiness Estimate
               </h2>
               <p className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
@@ -903,9 +913,18 @@ export const TodayView: React.FC = () => {
                   entry.status === 'Consider Rest'
                     ? 'text-[#E11D48]'
                     : entry.status === 'Recovering'
-                      ? 'text-[#FF9F43]'
-                      : 'text-[#C6F432]';
+                      ? 'text-[#c2410c] dark:text-[#FF9F43]'
+                      : 'text-[#3f6212] dark:text-[#C6F432]';
+                const ringStroke =
+                  entry.status === 'Consider Rest'
+                    ? '#E11D48'
+                    : entry.status === 'Recovering'
+                      ? '#FF9F43'
+                      : '#C6F432';
                 const currentSore = profile.sorenessMap?.[entry.muscleId] || 0;
+                const radius = 14;
+                const circ = 2 * Math.PI * radius;
+                const offset = circ - (Math.max(0, Math.min(100, entry.readinessPct ?? 100)) / 100) * circ;
                 return (
                   <div
                     key={entry.muscleId}
@@ -914,27 +933,43 @@ export const TodayView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => jumpToMuscleExercises(muscleIdToRegion(entry.muscleId), entry.muscleId)}
-                      className="min-w-0 text-left cursor-pointer flex-1"
+                      className="min-w-0 text-left cursor-pointer flex items-center gap-2.5 flex-1"
                     >
-                      <div className="text-xs font-extrabold truncate text-[#101828] dark:text-[#F4F7FA] hover:text-[#E11D48]">
-                        {entry.name.split('(')[0].trim()}
+                      <div className="relative w-9 h-9 shrink-0 flex items-center justify-center">
+                        <svg className="w-9 h-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+                          <circle cx="18" cy="18" r={radius} fill="none" stroke="currentColor" strokeWidth="3" className="text-black/10 dark:text-white/10" />
+                          <circle
+                            cx="18"
+                            cy="18"
+                            r={radius}
+                            fill="none"
+                            stroke={ringStroke}
+                            strokeWidth="3"
+                            strokeLinecap="round"
+                            strokeDasharray={circ}
+                            strokeDashoffset={offset}
+                          />
+                        </svg>
+                        <span className="absolute font-mono-tabular text-[9px] font-extrabold text-[#0B0F17] dark:text-[#F4F7FA]">
+                          {entry.readinessPct}
+                        </span>
                       </div>
-                      <div className={`text-[11px] font-bold ${statusColor}`}>{entry.status}</div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold truncate text-[#0B0F17] dark:text-[#F4F7FA] hover:text-[#E11D48]">
+                          {entry.name.split('(')[0].trim()}
+                        </div>
+                        <div className={`text-[11px] font-bold ${statusColor}`}>{entry.status}</div>
+                      </div>
                     </button>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => updateSoreness(entry.muscleId, (currentSore + 1) % 3)}
-                        title="Toggle soreness (Fresh / Mild / Sore)"
-                        className="px-2 py-1 rounded-lg bg-white dark:bg-[#151C28] border border-black/10 dark:border-white/10 text-[10px] font-bold cursor-pointer text-[#475569] dark:text-[#94A3B8]"
-                      >
-                        {currentSore === 0 ? 'Fresh' : currentSore === 1 ? 'Mild' : 'Sore'}
-                      </button>
-                      <span className="font-mono-tabular text-xs font-extrabold text-[#475569] dark:text-[#94A3B8]">
-                        {entry.readinessPct}%
-                      </span>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => updateSoreness(entry.muscleId, (currentSore + 1) % 3)}
+                      title="Toggle soreness (Fresh / Mild / Sore)"
+                      className="min-h-[36px] px-2.5 py-1 rounded-lg bg-white dark:bg-[#151C28] border border-black/10 dark:border-white/10 text-[10px] font-bold cursor-pointer text-[#475569] dark:text-[#94A3B8] shrink-0"
+                    >
+                      {currentSore === 0 ? 'Fresh' : currentSore === 1 ? 'Mild' : 'Sore'}
+                    </button>
                   </div>
                 );
               })}
@@ -943,24 +978,45 @@ export const TodayView: React.FC = () => {
         </section>
       </div>
 
-      {/* ==================== (G) TODAY'S FUEL & HYDRATION ==================== */}
+      {/* ==================== (7) TODAY'S FUEL & HYDRATION ==================== */}
       <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#E11D48] flex items-center gap-1.5">
-              <Utensils className="w-3.5 h-3.5" />
-              <span>Today&apos;s Fuel · Daily Estimate</span>
+          <div className="flex items-center gap-3">
+            <div className="relative w-12 h-12 shrink-0 flex items-center justify-center" title={`Hydration ${waterPct}%`}>
+              <svg className="w-12 h-12 -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
+                <circle cx="22" cy="22" r="17" fill="none" stroke="currentColor" strokeWidth="4" className="text-black/10 dark:text-white/10" />
+                <circle
+                  cx="22"
+                  cy="22"
+                  r="17"
+                  fill="none"
+                  stroke="#22D3EE"
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                  strokeDasharray={2 * Math.PI * 17}
+                  strokeDashoffset={2 * Math.PI * 17 * (1 - waterPct / 100)}
+                />
+              </svg>
+              <span className="absolute font-mono-tabular text-[10px] font-extrabold text-[#0e7490] dark:text-[#22D3EE]">
+                {waterPct}%
+              </span>
             </div>
-            <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F4F7FA]">
-              Macros, Hydration &amp; Meal Swap
-            </h2>
+            <div>
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#E11D48] flex items-center gap-1.5">
+                <Utensils className="w-3.5 h-3.5" />
+                <span>Today&apos;s Fuel · Daily Estimate</span>
+              </div>
+              <h2 className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
+                Macros, Hydration &amp; Meal Swap
+              </h2>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => handleQuickWater(250)}
-              className="min-h-[40px] px-3 rounded-xl bg-[#22D3EE]/12 border border-[#22D3EE]/35 text-[#0e7490] dark:text-[#22D3EE] text-xs font-bold flex items-center gap-1 cursor-pointer"
+              className="min-h-[44px] px-3 rounded-xl bg-[#22D3EE]/12 border border-[#22D3EE]/35 text-[#0e7490] dark:text-[#22D3EE] text-xs font-bold flex items-center gap-1 cursor-pointer"
             >
               <Droplets className="w-3.5 h-3.5" />
               <span>+250ml</span>
@@ -968,7 +1024,7 @@ export const TodayView: React.FC = () => {
             <button
               type="button"
               onClick={() => handleQuickWater(500)}
-              className="min-h-[40px] px-3 rounded-xl bg-[#22D3EE]/12 border border-[#22D3EE]/35 text-[#0e7490] dark:text-[#22D3EE] text-xs font-bold flex items-center gap-1 cursor-pointer"
+              className="min-h-[44px] px-3 rounded-xl bg-[#22D3EE]/12 border border-[#22D3EE]/35 text-[#0e7490] dark:text-[#22D3EE] text-xs font-bold flex items-center gap-1 cursor-pointer"
             >
               <Droplets className="w-3.5 h-3.5" />
               <span>+500ml</span>
@@ -976,7 +1032,7 @@ export const TodayView: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveSection('profile')}
-              className="min-h-[40px] px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold cursor-pointer"
+              className="min-h-[44px] px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold cursor-pointer"
             >
               {fuelSuggestion.hasMacroTargets ? 'Full Food Log →' : 'Set Body Stats →'}
             </button>
@@ -998,28 +1054,28 @@ export const TodayView: React.FC = () => {
               value: `${Math.round(todayFuelTotals.proteinG)} / ${estimatedTargets.proteinG}g`,
               pct: (todayFuelTotals.proteinG / Math.max(1, estimatedTargets.proteinG)) * 100,
               barClass: 'bg-[#C6F432]',
-              textClass: 'text-[#C6F432]',
+              textClass: 'text-[#3f6212] dark:text-[#C6F432]',
             },
             {
               label: 'Carbs',
               value: `${Math.round(todayFuelTotals.carbsG)} / ${estimatedTargets.carbsG}g`,
               pct: (todayFuelTotals.carbsG / Math.max(1, estimatedTargets.carbsG)) * 100,
               barClass: 'bg-[#FF9F43]',
-              textClass: 'text-[#FF9F43]',
+              textClass: 'text-[#c2410c] dark:text-[#FF9F43]',
             },
             {
               label: 'Fats',
               value: `${Math.round(todayFuelTotals.fatsG)} / ${estimatedTargets.fatsG}g`,
               pct: (todayFuelTotals.fatsG / Math.max(1, estimatedTargets.fatsG)) * 100,
               barClass: 'bg-[#A78BFA]',
-              textClass: 'text-[#A78BFA]',
+              textClass: 'text-[#7c3aed] dark:text-[#A78BFA]',
             },
             {
               label: 'Hydration',
               value: `${todayFuelTotals.waterMl} / ${waterTargetMl} ml`,
               pct: (todayFuelTotals.waterMl / waterTargetMl) * 100,
               barClass: 'bg-[#22D3EE]',
-              textClass: 'text-[#22D3EE]',
+              textClass: 'text-[#0e7490] dark:text-[#22D3EE]',
             },
           ].map((macro) => (
             <div key={macro.label} className="p-3 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] space-y-1.5">
@@ -1040,10 +1096,10 @@ export const TodayView: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
           <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between gap-3">
             <div className="space-y-1 min-w-0">
-              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#C6F432]">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#3f6212] dark:text-[#C6F432]">
                 Suggested choice ({profile.dietaryPreference || 'Balanced'})
               </div>
-              <div className="font-bold text-sm text-[#101828] dark:text-[#F4F7FA] truncate">
+              <div className="font-bold text-sm text-[#0B0F17] dark:text-[#F4F7FA] truncate">
                 {fuelSuggestion.mealName}
               </div>
               <div className="text-[#475569] dark:text-[#94A3B8]">
@@ -1055,7 +1111,7 @@ export const TodayView: React.FC = () => {
             <button
               type="button"
               onClick={handleQuickLogSuggestedMeal}
-              className="min-h-[40px] px-3 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold flex items-center gap-1 shrink-0 cursor-pointer"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold flex items-center gap-1 shrink-0 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Log</span>
@@ -1063,7 +1119,7 @@ export const TodayView: React.FC = () => {
           </div>
 
           <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] space-y-1">
-            <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#FF9F43]">
+            <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#c2410c] dark:text-[#FF9F43]">
               Smart Nutrition Swap
             </div>
             <p className="text-[#475569] dark:text-[#94A3B8] leading-relaxed">
@@ -1073,41 +1129,43 @@ export const TodayView: React.FC = () => {
         </div>
       </section>
 
-      {/* ==================== (H) PERSONAL RECORDS & DAILY CHALLENGES ==================== */}
+      {/* ==================== (8) PERSONAL RECORDS & DAILY CHALLENGES ==================== */}
       <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#C6F432] flex items-center gap-1.5">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#3f6212] dark:text-[#C6F432] flex items-center gap-1.5">
               <Trophy className="w-3.5 h-3.5" />
               <span>Personal Records &amp; Daily Challenges</span>
             </div>
-            <h2 className="font-display text-2xl font-extrabold uppercase text-[#101828] dark:text-[#F4F7FA]">
+            <h2 className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
               Milestones &amp; Consistency
             </h2>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowAllPrDetails((v) => !v)}
-            className="min-h-[40px] px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold flex items-center gap-1 cursor-pointer"
-          >
-            <span>{showAllPrDetails ? 'Less Detail' : 'Coach Insight & PRs'}</span>
-            {showAllPrDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-          </button>
+          {personalRecordsList.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowAllPrDetails((v) => !v)}
+              className="min-h-[44px] px-3.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold flex items-center gap-1 cursor-pointer"
+            >
+              <span>{showAllPrDetails ? 'Hide PRs' : 'View PRs'}</span>
+              {showAllPrDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+          )}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
           {/* Today's Challenge */}
           <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/5 dark:border-white/10 space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#22D3EE]">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#0e7490] dark:text-[#22D3EE]">
                 Daily Challenge
               </span>
-              <span className="font-mono-tabular font-bold text-[#C6F432]">
+              <span className="font-mono-tabular font-bold text-[#3f6212] dark:text-[#C6F432]">
                 {dailyChallenge.completed ? 'Completed' : `${dailyChallenge.progress}/${dailyChallenge.target}`}
               </span>
             </div>
-            <div className="font-bold text-sm text-[#101828] dark:text-[#F4F7FA]">{dailyChallenge.title}</div>
+            <div className="font-bold text-sm text-[#0B0F17] dark:text-[#F4F7FA]">{dailyChallenge.title}</div>
             <div className="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
               <div
                 className="h-full bg-[#C6F432] rounded-full transition-all"
@@ -1122,14 +1180,14 @@ export const TodayView: React.FC = () => {
           {/* Weekly Consistency Challenge */}
           <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/5 dark:border-white/10 space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#FF9F43]">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#c2410c] dark:text-[#FF9F43]">
                 Weekly Goal
               </span>
-              <span className="font-mono-tabular font-bold text-[#FF9F43]">
+              <span className="font-mono-tabular font-bold text-[#c2410c] dark:text-[#FF9F43]">
                 {weeklyMomentum.completedCount}/{weeklyMomentum.targetCount}
               </span>
             </div>
-            <div className="font-bold text-sm text-[#101828] dark:text-[#F4F7FA]">
+            <div className="font-bold text-sm text-[#0B0F17] dark:text-[#F4F7FA]">
               Weekly Training Target
             </div>
             <div className="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
@@ -1143,25 +1201,28 @@ export const TodayView: React.FC = () => {
             <p className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
               {weeklyMomentum.completedCount >= weeklyMomentum.targetCount
                 ? 'Target achieved this week!'
-                : `${Math.max(0, weeklyMomentum.targetCount - weeklyMomentum.completedCount)} more workout(s) to hit target.`}
+                : (() => {
+                    const remaining = Math.max(0, weeklyMomentum.targetCount - weeklyMomentum.completedCount);
+                    return `${remaining} more ${remaining === 1 ? 'workout' : 'workouts'} to hit target.`;
+                  })()}
             </p>
           </div>
 
           {/* Recent Achievement / Best PR */}
           <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/5 dark:border-white/10 space-y-1.5">
-            <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#A78BFA]">
+            <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#7c3aed] dark:text-[#A78BFA]">
               {recentAchievement ? 'Latest Milestone' : 'Personal Records'}
             </div>
             {recentAchievement ? (
               <>
-                <div className="font-bold text-sm text-[#101828] dark:text-[#F4F7FA]">
+                <div className="font-bold text-sm text-[#0B0F17] dark:text-[#F4F7FA]">
                   {recentAchievement.title}
                 </div>
-                <p className="text-xs text-[#C6F432] font-mono-tabular font-bold">{recentAchievement.detail}</p>
+                <p className="text-xs text-[#3f6212] dark:text-[#C6F432] font-mono-tabular font-bold">{recentAchievement.detail}</p>
               </>
             ) : (
               <>
-                <div className="font-bold text-sm text-[#101828] dark:text-[#F4F7FA]">No Records Logged Yet</div>
+                <div className="font-bold text-sm text-[#0B0F17] dark:text-[#F4F7FA]">No Records Logged Yet</div>
                 <p className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
                   Complete sets with weight or reps in Train to set your first verified personal record.
                 </p>
@@ -1170,67 +1231,69 @@ export const TodayView: React.FC = () => {
           </div>
         </div>
 
-        {/* Collapsible Coach's Insight + Top Personal Records */}
-        {showAllPrDetails && (
-          <div className="pt-3 border-t border-black/5 dark:border-white/10 space-y-3">
-            <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-[#22D3EE]/30 flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-1 min-w-0 flex-1">
-                <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#22D3EE] flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>Coach&apos;s Insight</span>
-                </div>
-                <div className="font-display text-xl font-extrabold uppercase text-[#101828] dark:text-[#F4F7FA]">
-                  {coachInsight.headline}
-                </div>
-                <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
-                  {coachInsight.body}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (activeWorkout) {
-                    setTrainSubMode('live');
-                    setActiveSection('train');
-                  } else if (coachInsight.targetMuscle) {
-                    jumpToMuscleExercises(muscleIdToRegion(coachInsight.targetMuscle), coachInsight.targetMuscle);
-                  } else if (trainedToday) {
-                    setActiveSection('progress');
-                  } else {
-                    setActiveSection('coach');
-                  }
-                }}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#22D3EE]/15 hover:bg-[#22D3EE]/25 border border-[#22D3EE]/40 text-[#0e7490] dark:text-[#22D3EE] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0"
-              >
-                <span>{coachInsight.ctaLabel}</span>
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-
-            {personalRecordsList.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
-                {personalRecordsList.slice(0, 4).map((pr) => (
-                  <div key={pr.exerciseId} className="p-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/5 dark:border-white/10">
-                    <div className="font-bold truncate text-[#101828] dark:text-[#F4F7FA]">{pr.name}</div>
-                    <div className="font-mono-tabular font-extrabold text-[#C6F432] mt-0.5">
-                      {pr.weightKg > 0 ? `${pr.weightKg} kg × ${pr.reps} reps` : `${pr.reps} reps`}
-                    </div>
-                    <div className="text-[10px] text-[#475569] dark:text-[#94A3B8]">{pr.dateStr}</div>
+        {/* Expanded Top Personal Records */}
+        {showAllPrDetails && personalRecordsList.length > 0 && (
+          <div className="pt-3 border-t border-black/5 dark:border-white/10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+            {personalRecordsList.slice(0, 4).map((pr) => {
+              const prRepText = pr.isHold
+                ? `${pr.reps}s hold`
+                : `${pr.reps} ${pr.reps === 1 ? 'rep' : 'reps'}`;
+              return (
+                <div key={pr.exerciseId} className="p-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/5 dark:border-white/10">
+                  <div className="font-bold truncate text-[#0B0F17] dark:text-[#F4F7FA]">{pr.name}</div>
+                  <div className="font-mono-tabular font-extrabold text-[#3f6212] dark:text-[#C6F432] mt-0.5">
+                    {pr.weightKg > 0 ? `${pr.weightKg} kg × ${prRepText}` : prRepText}
                   </div>
-                ))}
-              </div>
-            )}
+                  <div className="text-[10px] text-[#475569] dark:text-[#94A3B8]">{pr.dateStr}</div>
+                </div>
+              );
+            })}
           </div>
         )}
+      </section>
+
+      {/* ==================== (9) COACH'S INSIGHT ==================== */}
+      <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-[#22D3EE]/30 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+        <div className="space-y-1 min-w-0 flex-1">
+          <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#0e7490] dark:text-[#22D3EE] flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5" />
+            <span>Coach&apos;s Insight</span>
+          </div>
+          <h2 className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
+            {coachInsight.headline}
+          </h2>
+          <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
+            {coachInsight.body}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            if (activeWorkout) {
+              setTrainSubMode('live');
+              setActiveSection('train');
+            } else if (coachInsight.targetMuscle) {
+              jumpToMuscleExercises(muscleIdToRegion(coachInsight.targetMuscle), coachInsight.targetMuscle);
+            } else if (trainedToday) {
+              setActiveSection('progress');
+            } else {
+              setActiveSection('coach');
+            }
+          }}
+          className="min-h-[44px] px-4 py-2 rounded-xl bg-[#22D3EE]/15 hover:bg-[#22D3EE]/25 border border-[#22D3EE]/40 text-[#0e7490] dark:text-[#22D3EE] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0"
+        >
+          <span>{coachInsight.ctaLabel}</span>
+          <ChevronRight className="w-4 h-4" />
+        </button>
       </section>
 
       {/* ==================== WEEKLY MOMENTUM DAY SESSION REVIEW MODAL ==================== */}
       {selectedDayReview && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-6">
-          <div className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/15 p-5 space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto text-[#101828] dark:text-[#F4F7FA]">
+          <div className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/15 p-5 space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto text-[#0B0F17] dark:text-[#F4F7FA]">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#C6F432]">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#3f6212] dark:text-[#C6F432]">
                   {selectedDayReview.dayLabel} · {selectedDayReview.dateStr}
                 </div>
                 <h3 className="font-display text-2xl font-extrabold uppercase">
@@ -1262,14 +1325,14 @@ export const TodayView: React.FC = () => {
                       </span>
                     </div>
                     {volKg > 0 && (
-                      <div className="text-[11px] font-mono-tabular text-[#C6F432] font-bold">
+                      <div className="text-[11px] font-mono-tabular text-[#3f6212] dark:text-[#C6F432] font-bold">
                         Recorded Volume: {volKg.toLocaleString()} kg · Est. {log.estimatedCalories} kcal
                       </div>
                     )}
                     <ul className="space-y-1 text-[#475569] dark:text-[#94A3B8]">
                       {(log.exercises || []).map((ex, i) => (
                         <li key={`${ex.exerciseId}-${i}`} className="flex items-center justify-between gap-2">
-                          <span className="truncate font-medium text-[#101828] dark:text-[#F4F7FA]">{ex.name}</span>
+                          <span className="truncate font-medium text-[#0B0F17] dark:text-[#F4F7FA]">{ex.name}</span>
                           <span className="font-mono-tabular shrink-0">
                             {ex.setsCompleted}×{ex.repsPerSet}
                             {ex.isHold ? 's' : ex.weightKg ? ` @ ${ex.weightKg}kg` : ''}

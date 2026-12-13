@@ -387,7 +387,7 @@ export const ProfileView: React.FC = () => {
               <Dumbbell className="w-3.5 h-3.5" />
               <span>Training</span>
             </div>
-            <h2 className="font-display text-2xl font-bold uppercase text-[#142131] dark:text-[#F8FAFC]">
+            <h2 className="font-display text-2xl font-bold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
               Goal, Stats &amp; Gear
             </h2>
           </div>
@@ -395,7 +395,7 @@ export const ProfileView: React.FC = () => {
           <button
             type="button"
             onClick={() => setEditingTraining((v) => !v)}
-            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <Edit3 className="w-3.5 h-3.5 text-[#E11D48]" />
             <span>{editingTraining ? 'Done' : 'Edit'}</span>
@@ -404,7 +404,7 @@ export const ProfileView: React.FC = () => {
 
         {promptUpdateWeek && (
           <div className="p-3.5 rounded-2xl bg-[#C6F432]/15 border border-[#C6F432]/50 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <span className="font-bold text-[#142131] dark:text-[#F8FAFC]">
+            <span className="font-bold text-[#0B0F17] dark:text-[#F4F7FA]">
               Training settings changed. Update your weekly plan?
             </span>
             <div className="flex items-center gap-2">
@@ -419,7 +419,7 @@ export const ProfileView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setPromptUpdateWeek(false)}
-                className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] font-bold cursor-pointer"
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] font-bold cursor-pointer"
               >
                 Keep Current
               </button>
@@ -432,19 +432,19 @@ export const ProfileView: React.FC = () => {
             <button
               type="button"
               onClick={() => setEditingTraining(true)}
-              className="min-h-[48px] p-3.5 rounded-2xl bg-[#F1F4F8] dark:bg-[#0C111B] flex items-center justify-between gap-3 text-left cursor-pointer hover:border-[#E11D48]/40 border border-transparent"
+              className="min-h-[48px] p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between gap-3 text-left cursor-pointer hover:border-[#E11D48]/40 border border-transparent"
             >
               <span className="font-bold text-[#475569] dark:text-[#94A3B8] uppercase">Goal</span>
-              <span className="font-extrabold text-[#142131] dark:text-[#F8FAFC]">{profile.primaryGoal}</span>
+              <span className="font-extrabold text-[#0B0F17] dark:text-[#F4F7FA]">{profile.primaryGoal}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setEditingTraining(true)}
-              className="min-h-[48px] p-3.5 rounded-2xl bg-[#F1F4F8] dark:bg-[#0C111B] flex items-center justify-between gap-3 text-left cursor-pointer hover:border-[#E11D48]/40 border border-transparent"
+              className="min-h-[48px] p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between gap-3 text-left cursor-pointer hover:border-[#E11D48]/40 border border-transparent"
             >
               <span className="font-bold text-[#475569] dark:text-[#94A3B8] uppercase">Schedule</span>
-              <span className="font-extrabold text-[#142131] dark:text-[#F8FAFC] font-mono-tabular">
+              <span className="font-extrabold text-[#0B0F17] dark:text-[#F4F7FA] font-mono-tabular">
                 {profile.trainingLocation} · {profile.daysPerWeek}d/wk · {profile.sessionDurationMin}m
               </span>
             </button>
@@ -452,21 +452,21 @@ export const ProfileView: React.FC = () => {
             <button
               type="button"
               onClick={() => setEditingTraining(true)}
-              className="min-h-[48px] p-3.5 rounded-2xl bg-[#F1F4F8] dark:bg-[#0C111B] flex items-center justify-between gap-3 text-left cursor-pointer hover:border-[#E11D48]/40 border border-transparent"
+              className="min-h-[48px] p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between gap-3 text-left cursor-pointer hover:border-[#E11D48]/40 border border-transparent"
             >
               <span className="font-bold text-[#475569] dark:text-[#94A3B8] uppercase flex items-center gap-1.5">
                 <span>Body Stats</span>
                 <span
                   className={`text-[10px] px-1.5 py-0.5 rounded font-extrabold ${
                     isDefaultBodyStats
-                      ? 'bg-[#FF8A34]/15 text-[#FF8A34]'
-                      : 'bg-[#10D98A]/15 text-[#10D98A]'
+                      ? 'bg-[#FF9F43]/15 text-[#b45309] dark:text-[#FF9F43]'
+                      : 'bg-[#10D98A]/15 text-[#047857] dark:text-[#10D98A]'
                   }`}
                 >
                   {isDefaultBodyStats ? 'Default' : 'Saved'}
                 </span>
               </span>
-              <span className="font-extrabold text-[#142131] dark:text-[#F8FAFC] font-mono-tabular">
+              <span className="font-extrabold text-[#0B0F17] dark:text-[#F4F7FA] font-mono-tabular">
                 {profile.weightKg || '—'} kg · {profile.heightCm || '—'} cm · {profile.age || '—'}y
               </span>
             </button>
@@ -474,10 +474,10 @@ export const ProfileView: React.FC = () => {
             <button
               type="button"
               onClick={() => setEditingTraining(true)}
-              className="min-h-[48px] p-3.5 rounded-2xl bg-[#F1F4F8] dark:bg-[#0C111B] flex items-center justify-between gap-3 text-left cursor-pointer hover:border-[#E11D48]/40 border border-transparent"
+              className="min-h-[48px] p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between gap-3 text-left cursor-pointer hover:border-[#E11D48]/40 border border-transparent"
             >
               <span className="font-bold text-[#475569] dark:text-[#94A3B8] uppercase shrink-0">Equipment</span>
-              <span className="font-extrabold text-[#142131] dark:text-[#F8FAFC] truncate">
+              <span className="font-extrabold text-[#0B0F17] dark:text-[#F4F7FA] truncate">
                 {safeEquipment.length === 0 ? 'All gym gear' : safeEquipment.join(', ')}
               </span>
             </button>
@@ -486,11 +486,11 @@ export const ProfileView: React.FC = () => {
           <form onSubmit={handleSaveTraining} className="space-y-4 pt-2 border-t border-black/5 dark:border-white/10">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
-                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Primary Goal</label>
+                <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Primary Goal</label>
                 <select
                   value={primaryGoal}
                   onChange={(e) => setPrimaryGoal(e.target.value as FitnessGoal)}
-                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] border border-black/10 dark:border-white/10 text-sm font-bold"
+                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm font-bold"
                 >
                   {GOALS.map((g) => (
                     <option key={g} value={g}>
@@ -501,11 +501,11 @@ export const ProfileView: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Location</label>
+                <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Location</label>
                 <select
                   value={trainingLocation}
                   onChange={(e) => setTrainingLocation(e.target.value as TrainingLocation)}
-                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] border border-black/10 dark:border-white/10 text-sm font-bold"
+                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm font-bold"
                 >
                   {LOCATIONS.map((loc) => (
                     <option key={loc} value={loc}>
@@ -516,11 +516,11 @@ export const ProfileView: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Experience</label>
+                <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Experience</label>
                 <select
                   value={experienceLevel}
                   onChange={(e) => setExperienceLevel(e.target.value as DifficultyLevel)}
-                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] border border-black/10 dark:border-white/10 text-sm font-bold"
+                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm font-bold"
                 >
                   {LEVELS.map((l) => (
                     <option key={l} value={l}>
@@ -531,7 +531,7 @@ export const ProfileView: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">
+                <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">
                   Weekly Target ({daysPerWeek} days)
                 </label>
                 <input
@@ -545,51 +545,51 @@ export const ProfileView: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Session (min)</label>
+                <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Session (min)</label>
                 <input
                   type="number"
                   min={15}
                   max={120}
                   value={sessionDurationMin}
                   onChange={(e) => setSessionDurationMin(Number(e.target.value) || 40)}
-                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
+                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
                 />
               </div>
 
               <div>
-                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Weight (kg)</label>
+                <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Weight (kg)</label>
                 <input
                   type="number"
                   step="0.5"
                   value={weightKg}
                   onChange={(e) => setWeightKg(e.target.value)}
-                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
+                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
                 />
               </div>
 
               <div>
-                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Height (cm)</label>
+                <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Height (cm)</label>
                 <input
                   type="number"
                   value={heightCm}
                   onChange={(e) => setHeightCm(e.target.value)}
-                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
+                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
                 />
               </div>
 
               <div>
-                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Age &amp; Gender</label>
+                <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Age &amp; Gender</label>
                 <div className="grid grid-cols-2 gap-1.5 mt-1">
                   <input
                     type="number"
                     value={age}
                     onChange={(e) => setAge(e.target.value)}
-                    className="w-full min-h-[44px] px-2.5 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
+                    className="w-full min-h-[44px] px-2.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
                   />
                   <select
                     value={gender}
                     onChange={(e) => setGender(e.target.value)}
-                    className="w-full min-h-[44px] px-2 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] border border-black/10 dark:border-white/10 text-xs font-bold"
+                    className="w-full min-h-[44px] px-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-xs font-bold"
                   >
                     <option value="Male">Male</option>
                     <option value="Female">Female</option>
@@ -600,7 +600,7 @@ export const ProfileView: React.FC = () => {
             </div>
 
             <div>
-              <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">
+              <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">
                 Injury / Safety Notes
               </label>
               <input
@@ -608,13 +608,13 @@ export const ProfileView: React.FC = () => {
                 placeholder="e.g. Protect lower back"
                 value={limitations}
                 onChange={(e) => setLimitations(e.target.value)}
-                className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] border border-black/10 dark:border-white/10 text-sm"
+                className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm"
               />
             </div>
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">
+                <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">
                   Available Equipment (leave empty for all)
                 </label>
                 {equipment.length > 0 && (
@@ -638,7 +638,7 @@ export const ProfileView: React.FC = () => {
                       className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-bold text-left flex items-center justify-between gap-1 cursor-pointer ${
                         selected
                           ? 'bg-[#E11D48] text-white'
-                          : 'bg-[#F1F4F8] dark:bg-[#0C111B] border border-black/10 dark:border-white/10'
+                          : 'bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10'
                       }`}
                     >
                       <span>{eq}</span>
@@ -652,7 +652,7 @@ export const ProfileView: React.FC = () => {
             <button
               type="submit"
               disabled={savingTraining}
-              className="min-h-[46px] px-5 py-2.5 rounded-2xl bg-[#E11D48] hover:bg-[#a9193a] text-white text-xs font-extrabold uppercase tracking-wide flex items-center gap-2 cursor-pointer"
+              className="min-h-[46px] px-5 py-2.5 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold uppercase tracking-wide flex items-center gap-2 cursor-pointer"
             >
               <Check className="w-4 h-4" />
               <span>{savingTraining ? 'Saving...' : 'Save Training Settings'}</span>
@@ -662,14 +662,14 @@ export const ProfileView: React.FC = () => {
       </section>
 
       {/* GROUP 2: PREFERENCES (Appearance, Voice Coach, Diet & Daily Fuel) */}
-      <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 p-5 space-y-4">
+      <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#E11D48] flex items-center gap-1.5">
               <Settings className="w-3.5 h-3.5" />
               <span>Preferences</span>
             </div>
-            <h2 className="font-display text-2xl font-bold uppercase text-[#142131] dark:text-[#F5F7FA]">
+            <h2 className="font-display text-2xl font-bold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
               Theme, Audio &amp; Nutrition
             </h2>
           </div>
@@ -677,7 +677,7 @@ export const ProfileView: React.FC = () => {
           <button
             type="button"
             onClick={() => setEditingFood((v) => !v)}
-            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <Utensils className="w-3.5 h-3.5 text-[#E11D48]" />
             <span>{editingFood ? 'Done' : 'Edit Diet'}</span>
@@ -689,9 +689,9 @@ export const ProfileView: React.FC = () => {
           <button
             type="button"
             onClick={toggleTheme}
-            className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-[#F1F4F8] dark:bg-[#0C111B] flex items-center justify-between text-xs font-extrabold cursor-pointer"
+            className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between text-xs font-extrabold cursor-pointer"
           >
-            <span className="flex items-center gap-2 text-[#4B5B70] dark:text-[#B5C1D0]">
+            <span className="flex items-center gap-2 text-[#475569] dark:text-[#94A3B8]">
               {theme === 'dark' ? (
                 <Moon className="w-4 h-4 text-[#E11D48]" />
               ) : (
@@ -705,21 +705,21 @@ export const ProfileView: React.FC = () => {
           <button
             type="button"
             onClick={() => setVoiceCoachEnabled(!voiceCoachEnabled)}
-            className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-[#F1F4F8] dark:bg-[#0C111B] flex items-center justify-between text-xs font-extrabold cursor-pointer"
+            className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between text-xs font-extrabold cursor-pointer"
           >
-            <span className="flex items-center gap-2 text-[#4B5B70] dark:text-[#B5C1D0]">
+            <span className="flex items-center gap-2 text-[#475569] dark:text-[#94A3B8]">
               {voiceCoachEnabled ? (
                 <Volume2 className="w-4 h-4 text-[#E11D48]" />
               ) : (
-                <VolumeX className="w-4 h-4 text-[#4B5B70]" />
+                <VolumeX className="w-4 h-4 text-[#475569]" />
               )}
               <span>Voice Coach Audio</span>
             </span>
             <span className="uppercase text-[#E11D48]">{voiceCoachEnabled ? 'On' : 'Off'}</span>
           </button>
 
-          <div className="p-3.5 rounded-2xl bg-[#F1F4F8] dark:bg-[#0C111B] flex items-center justify-between gap-2 text-xs">
-            <span className="font-bold text-[#4B5B70] dark:text-[#B5C1D0]">Coach Voice</span>
+          <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-[#475569] dark:text-[#94A3B8]">Coach Voice</span>
             <div className="flex items-center gap-1.5">
               {(['male', 'female'] as CoachGender[]).map((g) => (
                 <button
@@ -729,7 +729,7 @@ export const ProfileView: React.FC = () => {
                   className={`min-h-[40px] px-3 rounded-xl text-xs font-extrabold capitalize cursor-pointer ${
                     coachGender === g
                       ? 'bg-[#E11D48] text-white'
-                      : 'bg-[#FFFFFF] dark:bg-[#151C28] text-[#4B5B70] dark:text-[#94A3B8]'
+                      : 'bg-[#FFFFFF] dark:bg-[#151C28] text-[#475569] dark:text-[#94A3B8]'
                   }`}
                 >
                   {g}
@@ -739,7 +739,7 @@ export const ProfileView: React.FC = () => {
           </div>
 
           <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between gap-2 text-xs">
-            <span className="font-bold text-[#4B5B70] dark:text-[#94A3B8]">Coach Language</span>
+            <span className="font-bold text-[#475569] dark:text-[#94A3B8]">Coach Language</span>
             <div className="flex items-center gap-1">
               {(
                 [
@@ -755,7 +755,7 @@ export const ProfileView: React.FC = () => {
                   className={`min-h-[40px] px-2.5 rounded-xl text-xs font-extrabold cursor-pointer ${
                     coachLanguage === opt.id
                       ? 'bg-[#22D3EE] text-[#0B0F17]'
-                      : 'bg-[#FFFFFF] dark:bg-[#151C28] text-[#4B5B70] dark:text-[#94A3B8]'
+                      : 'bg-[#FFFFFF] dark:bg-[#151C28] text-[#475569] dark:text-[#94A3B8]'
                   }`}
                 >
                   {opt.label}
@@ -769,7 +769,7 @@ export const ProfileView: React.FC = () => {
             onClick={() => setEditingFood((v) => !v)}
             className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between gap-2 text-xs font-extrabold cursor-pointer sm:col-span-2"
           >
-            <span className="text-[#4B5B70] dark:text-[#94A3B8]">Diet &amp; Allergies</span>
+            <span className="text-[#475569] dark:text-[#94A3B8]">Diet &amp; Allergies</span>
             <span className="text-[#0B0F17] dark:text-[#F4F7FA] truncate">
               {profile.dietaryPreference || 'Balanced'}
               {profile.allergies?.trim() ? ` · No ${profile.allergies.trim()}` : ''}
@@ -780,11 +780,11 @@ export const ProfileView: React.FC = () => {
         {editingFood && (
           <form onSubmit={handleSaveFoodPrefs} className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-black/5 dark:border-white/10">
             <div>
-              <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Diet Style</label>
+              <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Diet Style</label>
               <select
                 value={dietaryPreference}
                 onChange={(e) => setDietaryPreference(e.target.value)}
-                className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] border border-black/10 dark:border-white/10 text-sm font-bold"
+                className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm font-bold"
               >
                 <option value="Balanced High-Protein">Balanced High-Protein</option>
                 <option value="Vegetarian">Vegetarian</option>
@@ -794,7 +794,7 @@ export const ProfileView: React.FC = () => {
             </div>
 
             <div>
-              <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">
+              <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">
                 Allergies or Foods to Avoid
               </label>
               <input
@@ -802,7 +802,7 @@ export const ProfileView: React.FC = () => {
                 placeholder="e.g. peanuts, dairy, shellfish"
                 value={allergies}
                 onChange={(e) => setAllergies(e.target.value)}
-                className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] border border-black/10 dark:border-white/10 text-sm"
+                className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm"
               />
             </div>
 
@@ -819,7 +819,7 @@ export const ProfileView: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowFoodLogger((v) => !v)}
-          className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#F1F4F8] dark:bg-[#0C111B] text-xs font-extrabold flex items-center justify-between cursor-pointer"
+          className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-extrabold flex items-center justify-between cursor-pointer"
         >
           <span className="truncate">
             Today&apos;s Fuel Log ({Math.round(todayTotals.calories)} kcal · {Math.round(todayTotals.proteinG)}g P · {(todayTotals.waterMl / 1000).toFixed(1)}L water)
@@ -838,7 +838,7 @@ export const ProfileView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleLogWater(250)}
-                  className="min-h-[44px] px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] text-xs font-bold cursor-pointer"
+                  className="min-h-[44px] px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold cursor-pointer"
                 >
                   +250 ml
                 </button>
@@ -853,7 +853,7 @@ export const ProfileView: React.FC = () => {
                   type="button"
                   disabled={aiMealsLoading}
                   onClick={handleGenerateAiMealPlan}
-                  className="min-h-[44px] px-3 rounded-xl bg-[#0C111B] text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                  className="min-h-[44px] px-3 rounded-xl bg-[#0B0F17] text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-[#E11D48]" />
                   <span>{aiMealsLoading ? 'Loading...' : 'AI Meals'}</span>
@@ -863,7 +863,7 @@ export const ProfileView: React.FC = () => {
 
             {aiMealError && <div className="text-xs text-[#E11D48] font-semibold">{aiMealError}</div>}
             {aiMealPlan && (
-              <div className="p-3 rounded-2xl bg-[#F1F4F8] dark:bg-[#0C111B] space-y-2 text-xs">
+              <div className="p-3 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] space-y-2 text-xs">
                 <p className="font-semibold">{aiMealPlan.summary}</p>
                 {aiMealPlan.meals.map((m, idx) => (
                   <div key={idx} className="flex justify-between gap-2">
@@ -880,7 +880,7 @@ export const ProfileView: React.FC = () => {
               <select
                 value={mealSlot}
                 onChange={(e) => setMealSlot(e.target.value as NutritionLog['mealType'])}
-                className="min-h-[44px] px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] text-xs font-bold"
+                className="min-h-[44px] px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold"
               >
                 {MEAL_SLOTS.map((slot) => (
                   <option key={slot} value={slot}>
@@ -896,7 +896,7 @@ export const ProfileView: React.FC = () => {
                   className={`min-h-[44px] px-3 rounded-xl text-xs font-bold cursor-pointer ${
                     dietFilter === f
                       ? 'bg-[#E11D48] text-white'
-                      : 'bg-[#F1F4F8] dark:bg-[#0C111B]'
+                      : 'bg-[#F4F7FA] dark:bg-[#0B0F17]'
                   }`}
                 >
                   {f}
@@ -905,13 +905,13 @@ export const ProfileView: React.FC = () => {
             </div>
 
             <div className="relative">
-              <Search className="w-4 h-4 text-[#4B5B70] dark:text-[#B5C1D0] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#475569] dark:text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="Search meals (rajma rice, paneer, chicken, eggs...)"
                 value={foodSearch}
                 onChange={(e) => setFoodSearch(e.target.value)}
-                className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] text-xs"
+                className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs"
               />
             </div>
 
@@ -919,11 +919,11 @@ export const ProfileView: React.FC = () => {
               {filteredFoods.map((food) => (
                 <div
                   key={food.id}
-                  className="p-3 rounded-2xl bg-[#F1F4F8] dark:bg-[#0C111B] flex items-center justify-between gap-3"
+                  className="p-3 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
                     <div className="text-xs font-extrabold truncate">{food.name}</div>
-                    <div className="text-[11px] text-[#4B5B70] dark:text-[#B5C1D0]">
+                    <div className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
                       {food.servingSize} · <strong className="text-[#E11D48]">{food.proteinG}g P</strong> · {food.calories} kcal
                     </div>
                   </div>
@@ -944,7 +944,7 @@ export const ProfileView: React.FC = () => {
                 {todaysLogs.map((entry, idx) => (
                   <div
                     key={entry.id || idx}
-                    className="p-2.5 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] flex items-center justify-between gap-2 text-xs"
+                    className="p-2.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between gap-2 text-xs"
                   >
                     <span className="truncate">
                       <strong>{entry.foodName}</strong> ({entry.mealType})
@@ -954,7 +954,7 @@ export const ProfileView: React.FC = () => {
                         type="button"
                         onClick={() => deleteNutritionEntry(entry.id!)}
                         aria-label="Remove entry"
-                        className="p-2 text-[#4B5B70] hover:text-[#E11D48] cursor-pointer"
+                        className="p-2 text-[#475569] hover:text-[#E11D48] cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -972,7 +972,7 @@ export const ProfileView: React.FC = () => {
       </section>
 
       {/* GROUP 3: ACCOUNT */}
-      <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 p-5 space-y-4">
+      <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             {profile?.photoUrl ? (
@@ -992,11 +992,11 @@ export const ProfileView: React.FC = () => {
                 <User className="w-3.5 h-3.5" />
                 <span>Account</span>
               </div>
-              <div className="font-display text-2xl font-bold uppercase text-[#142131] dark:text-[#F5F7FA]">
+              <div className="font-display text-2xl font-bold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
                 {profile?.displayName || 'Athlete'}
               </div>
-              <div className="text-xs text-[#4B5B70] dark:text-[#B5C1D0]">
-                {isGuest ? 'Guest Mode · Local Storage' : `Cloud Sync · ${FIREBASE_PROJECT_ID}`}
+              <div className="text-xs text-[#475569] dark:text-[#94A3B8]">
+                {isGuest ? 'Guest Mode · Local Storage' : 'Cloud Sync Active'}
               </div>
             </div>
           </div>
@@ -1005,7 +1005,7 @@ export const ProfileView: React.FC = () => {
             <button
               type="button"
               onClick={() => setEditingAccount((v) => !v)}
-              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               <Edit3 className="w-3.5 h-3.5 text-[#E11D48]" />
               <span>{editingAccount ? 'Cancel' : 'Edit Name'}</span>
@@ -1015,7 +1015,7 @@ export const ProfileView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setAuthModalOpen(true)}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:bg-[#a9193a] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
               >
                 <LogIn className="w-4 h-4" />
                 <span>Sign In</span>
@@ -1024,7 +1024,7 @@ export const ProfileView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSignOutConfirmOpen(true)}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] text-xs font-bold text-[#E11D48] flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold text-[#E11D48] flex items-center gap-1.5 cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
                 <span>Sign Out</span>
@@ -1034,21 +1034,29 @@ export const ProfileView: React.FC = () => {
         </div>
 
         {!isFirebaseConfigured && (
-          <div className="p-3.5 rounded-2xl bg-[#0C111B] text-[#F5F7FA] border border-white/10 text-xs space-y-1">
+          <div className="p-3.5 rounded-2xl bg-[#0B0F17] text-[#F4F7FA] border border-white/10 text-xs space-y-1.5">
             <div className="flex items-center gap-1.5 font-extrabold text-[#C6F432]">
               <Info className="w-4 h-4 shrink-0" />
-              <span>Local Guest Mode ({FIREBASE_PROJECT_ID})</span>
+              <span>Local Guest Mode</span>
             </div>
-            <p className="text-[#B5C1D0] leading-relaxed">
-              Your workouts, nutrition logs, and preferences are saved locally on this device. Set{' '}
-              <code className="text-white">
-                {MISSING_FIREBASE_ENV_VARS.length > 0
-                  ? MISSING_FIREBASE_ENV_VARS.join(', ')
-                  : 'VITE_FIREBASE_API_KEY'}
-              </code>{' '}
-              to sync with <code className="text-white">{FIREBASE_PROJECT_ID}</code> (DB:{' '}
-              <code className="text-white">{FIREBASE_DATABASE_ID}</code>).
+            <p className="text-[#94A3B8] leading-relaxed">
+              Your workouts, nutrition logs, and preferences are saved locally on this device.
             </p>
+            <details className="pt-0.5">
+              <summary className="cursor-pointer font-bold text-[#94A3B8] hover:text-white select-none">
+                Developer details
+              </summary>
+              <p className="mt-1.5 text-[#94A3B8] leading-relaxed">
+                Set{' '}
+                <code className="text-white">
+                  {MISSING_FIREBASE_ENV_VARS.length > 0
+                    ? MISSING_FIREBASE_ENV_VARS.join(', ')
+                    : 'VITE_FIREBASE_API_KEY'}
+                </code>{' '}
+                to sync with <code className="text-white">{FIREBASE_PROJECT_ID}</code> (DB:{' '}
+                <code className="text-white">{FIREBASE_DATABASE_ID}</code>).
+              </p>
+            </details>
           </div>
         )}
 
@@ -1056,11 +1064,19 @@ export const ProfileView: React.FC = () => {
           <div className="p-3.5 rounded-2xl bg-[#E11D48]/15 border border-[#E11D48]/40 text-xs space-y-1">
             <div className="flex items-center gap-1.5 font-extrabold text-[#E11D48]">
               <Info className="w-4 h-4 shrink-0" />
-              <span>Firestore Rules Setup Needed ({FIREBASE_PROJECT_ID})</span>
+              <span>Cloud Sync Setup Needed</span>
             </div>
-            <p className="text-[#142131] dark:text-[#F5F7FA] leading-relaxed">
+            <p className="text-[#0B0F17] dark:text-[#F4F7FA] leading-relaxed">
               {cloudSyncError}
             </p>
+            <details className="pt-0.5">
+              <summary className="cursor-pointer font-bold text-[#475569] dark:text-[#94A3B8] select-none">
+                Developer details
+              </summary>
+              <p className="mt-1 text-[#475569] dark:text-[#94A3B8]">
+                Project: <code>{FIREBASE_PROJECT_ID}</code> · DB: <code>{FIREBASE_DATABASE_ID}</code>
+              </p>
+            </details>
           </div>
         )}
 
@@ -1071,7 +1087,7 @@ export const ProfileView: React.FC = () => {
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder="Display name"
-              className="flex-1 min-w-[200px] min-h-[44px] px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] border border-black/10 dark:border-white/10 text-sm font-bold"
+              className="flex-1 min-w-[200px] min-h-[44px] px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm font-bold"
             />
             <button
               type="submit"
@@ -1090,12 +1106,12 @@ export const ProfileView: React.FC = () => {
           onClick={() => setSignOutConfirmOpen(false)}
         >
           <div
-            className="w-full max-w-sm rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/10 dark:border-white/15 p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-sm rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/15 p-5 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div>
               <h2 className="font-display text-2xl font-extrabold uppercase">Sign out of GYMAIQ?</h2>
-              <p className="text-xs text-[#4B5B70] dark:text-[#B5C1D0] mt-1">
+              <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">
                 Your synced data stays safely stored in your cloud account.
               </p>
             </div>
@@ -1103,7 +1119,7 @@ export const ProfileView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSignOutConfirmOpen(false)}
-                className="min-h-[44px] rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] text-xs font-bold cursor-pointer"
+                className="min-h-[44px] rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold cursor-pointer"
               >
                 Stay Signed In
               </button>

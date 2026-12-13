@@ -324,7 +324,7 @@ export const ProgressView: React.FC = () => {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.fillStyle = '#0C111B';
+    ctx.fillStyle = '#0B0F17';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     ctx.fillStyle = '#E11D48';
@@ -334,7 +334,7 @@ export const ProgressView: React.FC = () => {
     ctx.font = 'bold 24px sans-serif';
     ctx.fillText('GYMAIQ · MY WEEK', 54, 72);
 
-    ctx.fillStyle = '#F8FAFC';
+    ctx.fillStyle = '#F4F7FA';
     ctx.font = 'bold 54px sans-serif';
     ctx.fillText('My Week at GYMAIQ', 54, 142);
 
@@ -350,7 +350,7 @@ export const ProgressView: React.FC = () => {
       {
         label: 'WEEKLY SESSIONS',
         val: `${recent7Sessions} / ${weeklyTarget}`,
-        accent: weeklyPct >= 100 ? '#C6F432' : '#F8FAFC',
+        accent: weeklyPct >= 100 ? '#C6F432' : '#F4F7FA',
       },
       { label: 'MINUTES THIS WEEK', val: `${recent7Minutes} min`, accent: '#22D3EE' },
       { label: 'STREAK', val: `${streakDays} Days`, accent: '#E11D48' },
@@ -358,7 +358,7 @@ export const ProgressView: React.FC = () => {
 
     cards.forEach((c, idx) => {
       const x = 54 + idx * 294;
-      ctx.fillStyle = '#151D2B';
+      ctx.fillStyle = '#151C28';
       ctx.fillRect(x, 240, 268, 175);
       ctx.fillStyle = '#94A3B8';
       ctx.font = 'bold 16px sans-serif';
@@ -368,7 +368,7 @@ export const ProgressView: React.FC = () => {
       ctx.fillText(c.val, x + 22, 355);
     });
 
-    ctx.fillStyle = '#B5C1D0';
+    ctx.fillStyle = '#94A3B8';
     ctx.font = '18px sans-serif';
     const musclesText =
       recentlyTrained.length > 0
@@ -669,7 +669,7 @@ export const ProgressView: React.FC = () => {
                 className={`min-h-[44px] px-4 py-2 rounded-2xl text-xs font-extrabold uppercase tracking-wide flex items-center gap-1.5 cursor-pointer transition-colors ${
                   active
                     ? 'bg-[#E11D48] text-white'
-                    : 'bg-[#151D2B] dark:bg-[#0C111B] text-[#B5C1D0] hover:text-[#F5F7FA]'
+                    : 'bg-[#151C28] dark:bg-[#0B0F17] text-[#94A3B8] hover:text-[#F4F7FA]'
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -688,17 +688,19 @@ export const ProgressView: React.FC = () => {
             <button
               type="button"
               onClick={() => setReplayWorkout(latestWorkout)}
-              className="w-full text-left rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-[#E11D48]/40 hover:border-[#E11D48] p-5 flex flex-wrap items-center justify-between gap-3 shadow-sm cursor-pointer transition-colors"
+              className="w-full text-left rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-[#E11D48]/40 hover:border-[#E11D48] p-5 flex flex-wrap items-center justify-between gap-3 shadow-sm cursor-pointer transition-colors"
             >
               <div className="space-y-1 min-w-0">
                 <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#E11D48]">
                   Latest Workout · {latestWorkout.dateStr}
                 </div>
-                <div className="font-display text-2xl font-extrabold uppercase text-[#142131] dark:text-[#F5F7FA] truncate">
+                <div className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA] truncate">
                   {latestWorkout.title}
                 </div>
-                <div className="text-xs text-[#4B5B70] dark:text-[#B5C1D0] font-mono-tabular">
-                  {latestWorkout.durationMinutes} min · {Array.isArray(latestWorkout.exercises) ? latestWorkout.exercises.length : 0} exercises · {latestWorkout.totalSets || 0} sets
+                <div className="text-xs text-[#475569] dark:text-[#94A3B8] font-mono-tabular">
+                  {latestWorkout.durationMinutes} min · {Array.isArray(latestWorkout.exercises) ? latestWorkout.exercises.length : 0}{' '}
+                  {(Array.isArray(latestWorkout.exercises) ? latestWorkout.exercises.length : 0) === 1 ? 'exercise' : 'exercises'} · {latestWorkout.totalSets || 0}{' '}
+                  {(latestWorkout.totalSets || 0) === 1 ? 'set' : 'sets'}
                 </div>
               </div>
               <span className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0">
@@ -707,12 +709,12 @@ export const ProgressView: React.FC = () => {
               </span>
             </button>
           ) : (
-            <div className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 p-5 flex flex-wrap items-center justify-between gap-3">
+            <div className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 p-5 flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1">
-                <h2 className="font-display text-xl font-bold uppercase text-[#142131] dark:text-[#F5F7FA]">
+                <h2 className="font-display text-xl font-bold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
                   No Completed Workouts Yet
                 </h2>
-                <p className="text-xs text-[#4B5B70] dark:text-[#B5C1D0]">
+                <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
                   Finish a session in Train to unlock real weekly metrics and session breakdowns.
                 </p>
               </div>
@@ -730,16 +732,16 @@ export const ProgressView: React.FC = () => {
           )}
 
           {/* Recently Trained Muscles (Real workout data only) */}
-          <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 p-5 space-y-3">
+          <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 p-5 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-xl font-bold uppercase">Recently Trained</h2>
-              <span className="text-[11px] font-bold text-[#4B5B70] dark:text-[#B5C1D0]">
+              <span className="text-[11px] font-bold text-[#475569] dark:text-[#94A3B8]">
                 {recentlyTrained.length} muscle groups logged
               </span>
             </div>
 
             {recentlyTrained.length === 0 ? (
-              <div className="p-4 rounded-2xl bg-[#F1F4F8] dark:bg-[#0C111B] text-xs text-[#4B5B70] dark:text-[#B5C1D0] flex flex-wrap items-center justify-between gap-3">
+              <div className="p-4 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs text-[#475569] dark:text-[#94A3B8] flex flex-wrap items-center justify-between gap-3">
                 <span>Complete a workout to see which muscles you trained recently.</span>
                 <button
                   type="button"
@@ -759,11 +761,11 @@ export const ProgressView: React.FC = () => {
                     key={entry.muscleId}
                     type="button"
                     onClick={() => jumpToMuscleExercises(muscleIdToRegion(entry.muscleId), entry.muscleId)}
-                    className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-[#F1F4F8] dark:bg-[#0C111B] border border-black/5 dark:border-white/10 hover:border-[#C6F432] text-xs font-bold flex items-center gap-2 cursor-pointer"
+                    className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/5 dark:border-white/10 hover:border-[#C6F432] text-xs font-bold flex items-center gap-2 cursor-pointer"
                   >
                     <span className="w-2 h-2 rounded-full bg-[#C6F432]" />
                     <span>{entry.name}</span>
-                    <span className="text-[11px] text-[#4B5B70] dark:text-[#B5C1D0]">
+                    <span className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
                       · {entry.dateStr}
                     </span>
                   </button>
@@ -777,7 +779,7 @@ export const ProgressView: React.FC = () => {
             <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-xl font-bold uppercase">30-Day Consistency</h2>
-                <span className="text-[11px] font-bold text-[#4B5B70] dark:text-[#94A3B8]">
+                <span className="text-[11px] font-bold text-[#475569] dark:text-[#94A3B8]">
                   {consistencyCalendar30.filter((d) => d.minutes > 0).length} active days
                 </span>
               </div>
@@ -814,7 +816,7 @@ export const ProgressView: React.FC = () => {
             <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-xl font-bold uppercase">Muscle Distribution</h2>
-                <span className="text-[11px] font-bold text-[#4B5B70] dark:text-[#94A3B8]">
+                <span className="text-[11px] font-bold text-[#475569] dark:text-[#94A3B8]">
                   By completed sets
                 </span>
               </div>
@@ -875,7 +877,7 @@ export const ProgressView: React.FC = () => {
               {safeWorkouts.length === 0 ? (
                 <div className="h-48 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex flex-col items-center justify-center text-center p-5 space-y-2.5">
                   <Dumbbell className="w-6 h-6 text-[#E11D48]" />
-                  <p className="text-xs text-[#4B5B70] dark:text-[#94A3B8] max-w-xs">
+                  <p className="text-xs text-[#475569] dark:text-[#94A3B8] max-w-xs">
                     Complete your first workout to track session minutes here.
                   </p>
                 </div>
@@ -902,7 +904,7 @@ export const ProgressView: React.FC = () => {
               )}
             </section>
 
-            <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 p-5 space-y-3">
+            <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-xl font-bold uppercase">Body Weight Trend</h2>
                 <button
@@ -915,7 +917,7 @@ export const ProgressView: React.FC = () => {
               </div>
 
               {chartWeight.length === 0 ? (
-                <div className="h-48 rounded-2xl bg-[#F1F4F8] dark:bg-[#0C111B] flex flex-col items-center justify-center text-center p-5 space-y-2.5">
+                <div className="h-48 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex flex-col items-center justify-center text-center p-5 space-y-2.5">
                   <Ruler className="w-6 h-6 text-[#E11D48]" />
                   <p className="text-xs text-[#475569] dark:text-[#94A3B8] max-w-xs">
                     Log weigh-ins under Body &amp; Milestones to visualize your trend.
@@ -937,10 +939,10 @@ export const ProgressView: React.FC = () => {
                       <YAxis domain={['auto', 'auto']} tick={{ fontSize: 11, fill: theme === 'dark' ? '#94A3B8' : '#475569' }} />
                       <Tooltip
                         contentStyle={{
-                          backgroundColor: '#0C111B',
+                          backgroundColor: '#0B0F17',
                           borderColor: '#E11D48',
                           borderRadius: '12px',
-                          color: '#F8FAFC',
+                          color: '#F4F7FA',
                           fontSize: '12px',
                         }}
                       />
@@ -993,7 +995,7 @@ export const ProgressView: React.FC = () => {
                 {activeLookupPr && (
                   <div className="p-3.5 rounded-2xl bg-[#C6F432]/15 border border-[#C6F432]/40 flex items-center justify-between gap-3 text-xs">
                     <div>
-                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#4d7c0f] dark:text-[#C6F432]">
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#3f6212] dark:text-[#C6F432]">
                         Best Recorded Mark
                       </div>
                       <div className="font-display text-lg font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
@@ -1001,12 +1003,12 @@ export const ProgressView: React.FC = () => {
                       </div>
                     </div>
                     <div className="text-right font-mono-tabular">
-                      <div className="text-base font-extrabold text-[#0B0F17] dark:text-[#C6F432]">
+                      <div className="text-base font-extrabold text-[#3f6212] dark:text-[#C6F432]">
                         {activeLookupPr.weightKg > 0
                           ? `${activeLookupPr.weightKg} kg × ${activeLookupPr.reps}`
-                          : `${activeLookupPr.reps}${activeLookupPr.isHold ? 's hold' : ' reps'}`}
+                          : `${activeLookupPr.reps}${activeLookupPr.isHold ? 's hold' : activeLookupPr.reps === 1 ? ' rep' : ' reps'}`}
                       </div>
-                      <div className="text-[10px] text-[#64748B]">{activeLookupPr.dateStr}</div>
+                      <div className="text-[10px] text-[#475569] dark:text-[#94A3B8]">{activeLookupPr.dateStr}</div>
                     </div>
                   </div>
                 )}
@@ -1020,9 +1022,9 @@ export const ProgressView: React.FC = () => {
                       >
                         <div className="min-w-0">
                           <div className="font-bold truncate">{entry.workoutTitle}</div>
-                          <div className="text-[10px] text-[#64748B]">{entry.dateStr}</div>
+                          <div className="text-[10px] text-[#475569] dark:text-[#94A3B8]">{entry.dateStr}</div>
                         </div>
-                        <div className="font-mono-tabular font-extrabold text-[#22D3EE] shrink-0">
+                        <div className="font-mono-tabular font-extrabold text-[#0e7490] dark:text-[#22D3EE] shrink-0">
                           {entry.weightKg > 0 ? `${entry.weightKg} kg · ` : ''}
                           {entry.setsCompleted}×{entry.repsPerSet}
                           {entry.isHold ? 's' : ''}
@@ -1041,13 +1043,13 @@ export const ProgressView: React.FC = () => {
                 <Calendar className="w-5 h-5 text-[#E11D48]" />
                 <span>Workout History</span>
               </h2>
-              <span className="text-xs font-mono-tabular text-[#4B5B70] dark:text-[#94A3B8]">
+              <span className="text-xs font-mono-tabular text-[#475569] dark:text-[#94A3B8]">
                 {safeWorkouts.length} total
               </span>
             </div>
 
             {safeWorkouts.length === 0 ? (
-              <div className="p-6 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-center text-xs text-[#4B5B70] dark:text-[#94A3B8]">
+              <div className="p-6 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-center text-xs text-[#475569] dark:text-[#94A3B8]">
                 No completed workouts yet. Tap Quick Train or pick an exercise to record your first session.
               </div>
             ) : (
@@ -1065,15 +1067,18 @@ export const ProgressView: React.FC = () => {
                         <span className="text-[#E11D48] uppercase">
                           {w.dateStr} · {w.location || 'Gym'}
                         </span>
-                        <span className="font-mono-tabular text-[#4B5B70] dark:text-[#94A3B8]">
+                        <span className="font-mono-tabular text-[#475569] dark:text-[#94A3B8]">
                           {w.durationMinutes} min{vol > 0 ? ` · ${vol.toLocaleString()} kg` : ''}
                         </span>
                       </div>
                       <div className="font-display text-xl font-bold uppercase leading-tight">
                         {w.title}
                       </div>
-                      <div className="flex items-center justify-between text-xs text-[#4B5B70] dark:text-[#94A3B8]">
-                        <span>{Array.isArray(w.exercises) ? w.exercises.length : 0} exercises</span>
+                      <div className="flex items-center justify-between text-xs text-[#475569] dark:text-[#94A3B8]">
+                        <span>
+                          {Array.isArray(w.exercises) ? w.exercises.length : 0}{' '}
+                          {(Array.isArray(w.exercises) ? w.exercises.length : 0) === 1 ? 'exercise' : 'exercises'}
+                        </span>
                         <span className="text-[#E11D48] font-bold">Tap for Breakdown →</span>
                       </div>
                     </button>
@@ -1099,7 +1104,7 @@ export const ProgressView: React.FC = () => {
                   className={`min-h-[44px] px-4 py-2 rounded-2xl text-xs font-extrabold uppercase tracking-wide cursor-pointer transition-colors ${
                     active
                       ? 'bg-[#E11D48] text-white shadow-sm'
-                      : 'bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 hover:border-[#E11D48]'
+                      : 'bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 hover:border-[#E11D48]'
                   }`}
                 >
                   {goal.title}
@@ -1109,7 +1114,7 @@ export const ProgressView: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div className="lg:col-span-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 p-4 space-y-4">
+            <div className="lg:col-span-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 p-4 space-y-4">
               <div>
                 <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#E11D48]">
                   Goal Guide
@@ -1117,7 +1122,7 @@ export const ProgressView: React.FC = () => {
                 <h2 className="font-display text-3xl font-extrabold uppercase leading-none mt-1">
                   {selectedGoal.title}
                 </h2>
-                <p className="text-xs text-[#4B5B70] dark:text-[#B5C1D0] mt-1">
+                <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">
                   {selectedGoal.tagline}
                 </p>
               </div>
@@ -1137,7 +1142,7 @@ export const ProgressView: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleStartGoalRoutine}
-                  className="flex-1 min-h-[46px] px-4 py-2.5 rounded-2xl bg-[#E11D48] hover:bg-[#a9193a] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 min-h-[46px] px-4 py-2.5 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Play className="w-4 h-4 fill-current" />
                   <span>Start {selectedGoal.title}</span>
@@ -1156,59 +1161,59 @@ export const ProgressView: React.FC = () => {
             </div>
 
             <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="p-4 rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 space-y-2">
+              <div className="p-4 rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 space-y-2">
                 <div className="text-xs font-extrabold uppercase tracking-wider text-[#E11D48] flex items-center gap-1.5">
                   <Dumbbell className="w-4 h-4" />
                   <span>Train</span>
                 </div>
-                <ul className="space-y-1.5 text-xs text-[#4B5B70] dark:text-[#B5C1D0] leading-relaxed">
+                <ul className="space-y-1.5 text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
                   {(selectedGoal.train || []).map((t) => (
                     <li key={t}>• {t}</li>
                   ))}
                 </ul>
               </div>
 
-              <div className="p-4 rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 space-y-2">
+              <div className="p-4 rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 space-y-2">
                 <div className="text-xs font-extrabold uppercase tracking-wider text-[#E11D48] flex items-center gap-1.5">
                   <Utensils className="w-4 h-4" />
                   <span>Eat</span>
                 </div>
-                <ul className="space-y-1.5 text-xs text-[#4B5B70] dark:text-[#B5C1D0] leading-relaxed">
+                <ul className="space-y-1.5 text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
                   {(selectedGoal.eat || []).map((t) => (
                     <li key={t}>• {t}</li>
                   ))}
                 </ul>
               </div>
 
-              <div className="p-4 rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 space-y-2">
-                <div className="text-xs font-extrabold uppercase tracking-wider text-amber-500 flex items-center gap-1.5">
+              <div className="p-4 rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 space-y-2">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-[#b45309] dark:text-[#FF9F43] flex items-center gap-1.5">
                   <ShieldAlert className="w-4 h-4" />
                   <span>Avoid</span>
                 </div>
-                <ul className="space-y-1.5 text-xs text-[#4B5B70] dark:text-[#B5C1D0] leading-relaxed">
+                <ul className="space-y-1.5 text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
                   {(selectedGoal.avoid || []).map((t) => (
                     <li key={t}>• {t}</li>
                   ))}
                 </ul>
               </div>
 
-              <div className="p-4 rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 space-y-2">
+              <div className="p-4 rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 space-y-2">
                 <div className="text-xs font-extrabold uppercase tracking-wider text-[#E11D48] flex items-center gap-1.5">
                   <Flame className="w-4 h-4 text-[#E11D48]" />
                   <span>Recover</span>
                 </div>
-                <ul className="space-y-1.5 text-xs text-[#4B5B70] dark:text-[#B5C1D0] leading-relaxed">
+                <ul className="space-y-1.5 text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
                   {(selectedGoal.recover || []).map((t) => (
                     <li key={t}>• {t}</li>
                   ))}
                 </ul>
               </div>
 
-              <div className="sm:col-span-2 p-4 rounded-3xl bg-[#0C111B] text-[#F5F7FA] border border-white/10 space-y-1.5">
+              <div className="sm:col-span-2 p-4 rounded-3xl bg-[#0B0F17] text-[#F4F7FA] border border-white/10 space-y-1.5">
                 <div className="text-xs font-extrabold uppercase tracking-wider text-[#E11D48]">
                   Key Focus
                 </div>
-                <p className="text-xs text-[#B5C1D0] leading-relaxed">{selectedGoal.expect}</p>
+                <p className="text-xs text-[#94A3B8] leading-relaxed">{selectedGoal.expect}</p>
               </div>
             </div>
           </div>
@@ -1218,7 +1223,7 @@ export const ProgressView: React.FC = () => {
       {/* TAB 3: BODY MEASUREMENTS & MILESTONES */}
       {tab === 'body' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <section className="lg:col-span-6 rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 p-5 space-y-4">
+          <section className="lg:col-span-6 rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 p-5 space-y-4">
             <h2 className="font-display text-2xl font-bold uppercase flex items-center gap-2">
               <Ruler className="w-5 h-5 text-[#E11D48]" />
               <span>Body Measurements</span>
@@ -1226,52 +1231,52 @@ export const ProgressView: React.FC = () => {
 
             <form onSubmit={handleSaveMeasurement} className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Weight (kg)*</label>
+                <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Weight (kg)*</label>
                 <input
                   type="number"
                   step="0.1"
                   required
                   value={weightKg}
                   onChange={(e) => setWeightKg(e.target.value)}
-                  className="w-full min-h-[44px] mt-1 px-3 py-2.5 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
+                  className="w-full min-h-[44px] mt-1 px-3 py-2.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
                 />
               </div>
               <div>
-                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Waist (cm)</label>
+                <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Waist (cm)</label>
                 <input
                   type="number"
                   step="0.5"
                   placeholder="Optional"
                   value={waistCm}
                   onChange={(e) => setWaistCm(e.target.value)}
-                  className="w-full min-h-[44px] mt-1 px-3 py-2.5 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
+                  className="w-full min-h-[44px] mt-1 px-3 py-2.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
                 />
               </div>
               <div>
-                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Chest (cm)</label>
+                <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Chest (cm)</label>
                 <input
                   type="number"
                   step="0.5"
                   placeholder="Optional"
                   value={chestCm}
                   onChange={(e) => setChestCm(e.target.value)}
-                  className="w-full min-h-[44px] mt-1 px-3 py-2.5 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
+                  className="w-full min-h-[44px] mt-1 px-3 py-2.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
                 />
               </div>
               <div>
-                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">Arm (cm)</label>
+                <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Arm (cm)</label>
                 <input
                   type="number"
                   step="0.5"
                   placeholder="Optional"
                   value={armCm}
                   onChange={(e) => setArmCm(e.target.value)}
-                  className="w-full min-h-[44px] mt-1 px-3 py-2.5 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
+                  className="w-full min-h-[44px] mt-1 px-3 py-2.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
                 />
               </div>
               <button
                 type="submit"
-                className="col-span-2 min-h-[46px] rounded-2xl bg-[#E11D48] hover:bg-[#a9193a] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                className="col-span-2 min-h-[46px] rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>{measSaved ? 'Saved Today!' : 'Save Measurement'}</span>
@@ -1280,14 +1285,14 @@ export const ProgressView: React.FC = () => {
 
             <div className="space-y-2 pt-2 border-t border-black/5 dark:border-white/10 max-h-48 overflow-y-auto">
               {safeMeasurements.length === 0 ? (
-                <p className="text-xs text-[#4B5B70] dark:text-[#B5C1D0]">No measurements saved yet.</p>
+                <p className="text-xs text-[#475569] dark:text-[#94A3B8]">No measurements saved yet.</p>
               ) : (
                 safeMeasurements.slice(0, 6).map((m, i) => (
                   <div
                     key={m.id || i}
-                    className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-[#F1F4F8] dark:bg-[#0C111B]"
+                    className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17]"
                   >
-                    <span className="font-bold text-[#4B5B70] dark:text-[#B5C1D0]">{m.dateStr}</span>
+                    <span className="font-bold text-[#475569] dark:text-[#94A3B8]">{m.dateStr}</span>
                     <span className="font-mono-tabular font-extrabold">
                       {m.weightKg} kg
                       {m.waistCm ? ` · Waist ${m.waistCm}cm` : ''}
@@ -1299,7 +1304,7 @@ export const ProgressView: React.FC = () => {
             </div>
           </section>
 
-          <section className="lg:col-span-6 rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/10 p-5 space-y-3">
+          <section className="lg:col-span-6 rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 p-5 space-y-3">
             <h2 className="font-display text-2xl font-bold uppercase flex items-center gap-2">
               <Award className="w-5 h-5 text-[#E11D48]" />
               <span>Milestones</span>
@@ -1311,16 +1316,16 @@ export const ProgressView: React.FC = () => {
                   className={`p-3.5 rounded-2xl border flex items-center justify-between text-xs ${
                     m.unlocked
                       ? 'bg-[#C6F432]/15 border-[#C6F432]/45'
-                      : 'bg-[#F1F4F8] dark:bg-[#0C111B] border-black/5 dark:border-white/10 opacity-75'
+                      : 'bg-[#F4F7FA] dark:bg-[#0B0F17] border-black/5 dark:border-white/10 opacity-75'
                   }`}
                 >
                   <div className="flex items-center gap-2 font-bold">
                     <CheckCircle2
-                      className={`w-4 h-4 ${m.unlocked ? 'text-[#C6F432]' : 'text-[#4B5B70] dark:text-[#B5C1D0]'}`}
+                      className={`w-4 h-4 ${m.unlocked ? 'text-[#3f6212] dark:text-[#C6F432]' : 'text-[#475569] dark:text-[#94A3B8]'}`}
                     />
                     <span>{m.title}</span>
                   </div>
-                  <span className="font-mono-tabular font-bold text-[#4B5B70] dark:text-[#B5C1D0]">
+                  <span className="font-mono-tabular font-bold text-[#475569] dark:text-[#94A3B8]">
                     {m.detail}
                   </span>
                 </div>
@@ -1337,7 +1342,7 @@ export const ProgressView: React.FC = () => {
           onClick={() => setReplayWorkout(null)}
         >
           <div
-            className="w-full max-w-lg rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-white/15 p-5 sm:p-6 space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto"
+            className="w-full max-w-lg rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-white/15 p-5 sm:p-6 space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
@@ -1348,12 +1353,15 @@ export const ProgressView: React.FC = () => {
                 <h3 className="font-display text-3xl font-extrabold uppercase leading-tight mt-0.5">
                   {replayWorkout.title}
                 </h3>
-                <div className="text-xs text-[#4B5B70] dark:text-[#B5C1D0] flex items-center gap-3 mt-1">
+                <div className="text-xs text-[#475569] dark:text-[#94A3B8] flex items-center gap-3 mt-1">
                   <span className="flex items-center gap-1">
                     <Clock className="w-3.5 h-3.5 text-[#E11D48]" />
                     {replayWorkout.durationMinutes} min
                   </span>
-                  <span>{Array.isArray(replayWorkout.exercises) ? replayWorkout.exercises.length : 0} exercises</span>
+                  <span>
+                    {Array.isArray(replayWorkout.exercises) ? replayWorkout.exercises.length : 0}{' '}
+                    {(Array.isArray(replayWorkout.exercises) ? replayWorkout.exercises.length : 0) === 1 ? 'exercise' : 'exercises'}
+                  </span>
                 </div>
               </div>
               <button
@@ -1376,7 +1384,7 @@ export const ProgressView: React.FC = () => {
                 return (
                   <div
                     key={`${ex.exerciseId}-${idx}`}
-                    className="p-3 rounded-2xl bg-[#F1F4F8] dark:bg-[#0C111B] flex items-center justify-between gap-3 text-xs"
+                    className="p-3 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between gap-3 text-xs"
                   >
                     <div className="font-bold">{ex.name}</div>
                     <div className="font-mono-tabular font-extrabold text-[#E11D48] whitespace-nowrap">
@@ -1392,7 +1400,7 @@ export const ProgressView: React.FC = () => {
             <button
               type="button"
               onClick={() => handleRepeatWorkout(replayWorkout)}
-              className="w-full min-h-[48px] rounded-2xl bg-[#E11D48] hover:bg-[#a9193a] text-white text-xs font-extrabold uppercase tracking-wide flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full min-h-[48px] rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold uppercase tracking-wide flex items-center justify-center gap-2 cursor-pointer"
             >
               <Play className="w-4 h-4 fill-current" />
               <span>Repeat This Session</span>

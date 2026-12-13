@@ -363,7 +363,7 @@ export const EquipmentScannerPanel: React.FC = () => {
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={scanning}
-            className="min-h-[46px] px-4 py-2.5 rounded-2xl bg-[#151D2B] dark:bg-[#0C111B] hover:bg-white/15 text-[#F5F7FA] border border-white/15 text-xs font-bold flex items-center gap-2 cursor-pointer"
+            className="min-h-[46px] px-4 py-2.5 rounded-2xl bg-[#151C28] dark:bg-[#0B0F17] hover:bg-white/15 text-[#F4F7FA] border border-white/15 text-xs font-bold flex items-center gap-2 cursor-pointer"
           >
             <ImagePlus className="w-4 h-4 text-[#22D3EE]" />
             <span>Upload Photo</span>
@@ -380,7 +380,7 @@ export const EquipmentScannerPanel: React.FC = () => {
       </section>
 
       {cameraError && (
-        <div className="p-4 rounded-2xl bg-[#151D2B] border border-[#E11D48]/45 text-xs text-[#F5F7FA] flex flex-wrap items-center justify-between gap-3">
+        <div className="p-4 rounded-2xl bg-[#151C28] border border-[#E11D48]/45 text-xs text-[#F4F7FA] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-[#E11D48] shrink-0" />
             <span>{cameraError}</span>
@@ -396,13 +396,13 @@ export const EquipmentScannerPanel: React.FC = () => {
       )}
 
       {cameraOpen && (
-        <section className="rounded-3xl overflow-hidden bg-[#0C111B] border border-[#22D3EE]/45 shadow-xl">
+        <section className="rounded-3xl overflow-hidden bg-[#0B0F17] border border-[#22D3EE]/45 shadow-xl">
           <video ref={videoRef} playsInline muted className="w-full max-h-[380px] object-cover" />
-          <div className="p-4 bg-[#151D2B] flex items-center justify-between gap-4">
+          <div className="p-4 bg-[#151C28] flex items-center justify-between gap-4">
             <button
               type="button"
               onClick={stopCamera}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-white/10 text-[#F5F7FA] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-white/10 text-[#F4F7FA] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               <X className="w-4 h-4" />
               <span>Close Camera</span>
@@ -420,7 +420,7 @@ export const EquipmentScannerPanel: React.FC = () => {
       )}
 
       {(scanning || previewImage || scanError) && (
-        <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-4">
+        <section className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-4">
           {scanError && (
             <div className="p-3.5 rounded-2xl bg-[#E11D48]/10 border border-[#E11D48]/35 text-xs text-[#E11D48] font-semibold space-y-2.5">
               <div className="flex items-start gap-2">
@@ -441,7 +441,7 @@ export const EquipmentScannerPanel: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => manualGearSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-black/[0.08] dark:bg-[#0C111B] text-[#101828] dark:text-[#F5F7FA] text-xs font-bold cursor-pointer"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-black/[0.08] dark:bg-[#0B0F17] text-[#0B0F17] dark:text-[#F4F7FA] text-xs font-bold cursor-pointer"
                 >
                   Choose Equipment Manually
                 </button>
@@ -454,7 +454,7 @@ export const EquipmentScannerPanel: React.FC = () => {
               <div className="md:col-span-4 relative rounded-2xl overflow-hidden bg-black/10 aspect-[4/3]">
                 <img src={previewImage} alt="Scanned gym gear" className="w-full h-full object-cover" />
                 {scanning && (
-                  <div className="absolute inset-0 bg-[#0C111B]/85 flex flex-col items-center justify-center text-[#F5F7FA] gap-2">
+                  <div className="absolute inset-0 bg-[#0B0F17]/85 flex flex-col items-center justify-center text-[#F4F7FA] gap-2">
                     <Loader2 className="w-6 h-6 animate-spin text-[#22D3EE]" />
                     <span className="text-xs font-bold">Identifying equipment...</span>
                   </div>
@@ -463,7 +463,7 @@ export const EquipmentScannerPanel: React.FC = () => {
 
               <div className="md:col-span-8 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#22D3EE]">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#0e7490] dark:text-[#22D3EE]">
                     {scanning ? 'Analyzing Photo' : 'Scan Result'}
                   </span>
                   {!scanning && (
@@ -492,7 +492,7 @@ export const EquipmentScannerPanel: React.FC = () => {
                 {scanResult && !scanning && (
                   <div className="space-y-3">
                     {scanResult.isUncertain && (
-                      <div className="p-3 rounded-xl bg-amber-500/12 border border-amber-500/35 text-xs text-amber-500 font-semibold flex items-start gap-2">
+                      <div className="p-3 rounded-xl bg-[#FF9F43]/12 border border-[#FF9F43]/35 text-xs text-[#b45309] dark:text-[#FF9F43] font-semibold flex items-start gap-2">
                         <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                         <span>
                           {scanResult.uncertaintyReason ||
@@ -612,11 +612,11 @@ export const EquipmentScannerPanel: React.FC = () => {
       {/* Manual Gear & Muscle Selection */}
       <section
         ref={manualGearSectionRef}
-        className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151D2B] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-4"
+        className="rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="font-display text-xl font-bold uppercase text-[#101828] dark:text-[#F5F7FA]">
+            <h3 className="font-display text-xl font-bold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
               Select Equipment Manually
             </h3>
             <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
@@ -629,7 +629,7 @@ export const EquipmentScannerPanel: React.FC = () => {
             <button
               type="button"
               onClick={() => setScannedEquipment([])}
-              className="min-h-[44px] px-3 rounded-xl bg-[#F1F5F9] dark:bg-[#0C111B] text-xs font-bold cursor-pointer"
+              className="min-h-[44px] px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold cursor-pointer"
             >
               Show All Equipment
             </button>
@@ -647,7 +647,7 @@ export const EquipmentScannerPanel: React.FC = () => {
                 className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-1.5 text-left cursor-pointer ${
                   active
                     ? 'bg-[#E11D48] text-white'
-                    : 'bg-[#F1F5F9] dark:bg-[#0C111B] text-[#475569] dark:text-[#94A3B8]'
+                    : 'bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#475569] dark:text-[#94A3B8]'
                 }`}
               >
                 <span className="leading-tight">{eq}</span>
@@ -666,7 +666,7 @@ export const EquipmentScannerPanel: React.FC = () => {
               className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer ${
                 focusMuscle === m
                   ? 'bg-[#E11D48] text-white'
-                  : 'bg-[#F1F5F9] dark:bg-[#0C111B] text-[#475569] dark:text-[#94A3B8]'
+                  : 'bg-[#F4F7FA] dark:bg-[#0B0F17] text-[#475569] dark:text-[#94A3B8]'
               }`}
             >
               {m}
@@ -678,7 +678,7 @@ export const EquipmentScannerPanel: React.FC = () => {
       {scanResult && Array.isArray(scanResult.extraExercises) && scanResult.extraExercises.length > 0 && (
         <section className="space-y-3">
           <h3 className="font-display text-xl font-bold uppercase flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-[#22D3EE]" />
+            <Sparkles className="w-4 h-4 text-[#0e7490] dark:text-[#22D3EE]" />
             <span>Additional Moves From Photo</span>
           </h3>
           <div className="space-y-2.5 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">

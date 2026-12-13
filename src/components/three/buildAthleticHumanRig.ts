@@ -71,16 +71,16 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
   // Sculpted metallic titanium-graphite / pearl athletic mannequin finish
   const baseBody = new THREE.MeshPhysicalMaterial({
     color: isDark ? 0x45536b : 0xd3dce8,
-    roughness: 0.38,
-    metalness: 0.14,
-    clearcoat: 0.24,
-    clearcoatRoughness: 0.34,
+    roughness: 0.34,
+    metalness: 0.16,
+    clearcoat: 0.32,
+    clearcoatRoughness: 0.28,
   });
 
   const shortsMat = new THREE.MeshStandardMaterial({
     color: isDark ? 0x0b0f17 : 0x151c28,
-    roughness: 0.62,
-    metalness: 0.12,
+    roughness: 0.58,
+    metalness: 0.14,
   });
 
   const hairMat = new THREE.MeshStandardMaterial({
@@ -97,10 +97,10 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
 
   const muscleDefault = new THREE.MeshPhysicalMaterial({
     color: isDark ? 0x566580 : 0x9aa8bd,
-    roughness: 0.34,
-    metalness: 0.12,
-    clearcoat: 0.22,
-    clearcoatRoughness: 0.34,
+    roughness: 0.3,
+    metalness: 0.14,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.28,
   });
 
   // Official Crimson (#E11D48) primary muscle activation
@@ -227,12 +227,12 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
     [0.115, 0.1],
   ]);
   pelvis.add(createStructuralMesh(pelvisGeo, shortsMat, [0, 0, 0], [0, 0, 0], [1.14, 1, 0.78]));
-  // Shorts waistband pulse stripe
+  // Shorts waistband accent stripe
   pelvis.add(
     createStructuralMesh(
-      new THREE.TorusGeometry(0.132, 0.008, 10, 28),
+      new THREE.TorusGeometry(0.132, 0.0055, 10, 28),
       primaryHighlight,
-      [0, 0.072, 0],
+      [0, 0.074, 0],
       [Math.PI / 2, 0, 0],
       [1.14, 0.78, 1]
     )

@@ -16,6 +16,7 @@ import {
   ChevronRight,
   Clock,
   Dumbbell,
+  Play,
   Plus,
   ShieldAlert,
   Sparkles,
@@ -37,6 +38,7 @@ export const ExerciseInspectModal: React.FC = () => {
     jumpToMuscleExercises,
     trainLocation,
     activeWorkout,
+    startQuickWorkout,
     setActiveSection,
     setTrainSubMode,
     updateActiveWorkout,
@@ -81,6 +83,16 @@ export const ExerciseInspectModal: React.FC = () => {
     openCoachWithPrompt(`Give me form cues, breathing tips, and progressions for ${name} using my equipment.`);
   };
 
+  const handleStartExercise = () => {
+    const ex = inspectedExercise;
+    const loc: 'Gym' | 'Home' =
+      trainLocation === 'Home' && ex.equipment.every((eq) => /bodyweight|no equipment/i.test(eq))
+        ? 'Home'
+        : 'Gym';
+    setInspectedExercise(null);
+    startQuickWorkout([ex], `${ex.name} Session`, loc, primaryRegion);
+  };
+
   const handlePrimaryAction = () => {
     if (isCurrentActiveExercise && activeWorkout) {
       if (hasNextInSession) {
@@ -107,7 +119,11 @@ export const ExerciseInspectModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-6 overflow-y-auto">
-      <div className="w-full max-w-5xl rounded-t-3xl sm:rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/15 shadow-2xl overflow-hidden max-h-[94vh] flex flex-col text-[#142131] dark:text-[#F4F7FA]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="w-full max-w-5xl rounded-t-3xl sm:rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/15 shadow-2xl overflow-hidden max-h-[94vh] flex flex-col text-[#0B0F17] dark:text-[#F4F7FA]"
+      >
         {/* Header with explicit Back + Save + Close */}
         <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-black/[0.08] dark:border-white/[0.08] shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -178,7 +194,7 @@ export const ExerciseInspectModal: React.FC = () => {
                 className="min-h-[44px] p-3 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/5 dark:border-white/10 text-left hover:border-[#E11D48]/50 transition-colors cursor-pointer"
               >
                 <div className="text-[11px] text-[#475569] dark:text-[#94A3B8] flex items-center gap-1">
-                  <Activity className="w-3 h-3 text-[#C6F432]" />
+                  <Activity className="w-3 h-3 text-[#3f6212] dark:text-[#C6F432]" />
                   <span>Target Muscle</span>
                 </div>
                 <div className="text-xs font-bold mt-0.5 text-[#E11D48] truncate">
@@ -191,7 +207,7 @@ export const ExerciseInspectModal: React.FC = () => {
                   <Dumbbell className="w-3 h-3 text-[#22D3EE]" />
                   <span>Prescription</span>
                 </div>
-                <div className="text-xs font-bold mt-0.5 text-[#142131] dark:text-[#F4F7FA] font-mono-tabular">
+                <div className="text-xs font-bold mt-0.5 text-[#0B0F17] dark:text-[#F4F7FA] font-mono-tabular">
                   {prescription}
                 </div>
               </div>
@@ -201,7 +217,7 @@ export const ExerciseInspectModal: React.FC = () => {
                   <Clock className="w-3 h-3 text-[#FF9F43]" />
                   <span>Rest &amp; Pace</span>
                 </div>
-                <div className="text-xs font-bold mt-0.5 text-[#142131] dark:text-[#F4F7FA] font-mono-tabular">
+                <div className="text-xs font-bold mt-0.5 text-[#0B0F17] dark:text-[#F4F7FA] font-mono-tabular">
                   Rest {inspectedExercise.restSeconds} sec · ~{estSetSeconds}s/set
                 </div>
               </div>
@@ -216,22 +232,22 @@ export const ExerciseInspectModal: React.FC = () => {
 
             {/* Alternatives & Progressions */}
             <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/5 dark:border-white/10 space-y-2.5">
-              <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#22D3EE]">
+              <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#0e7490] dark:text-[#22D3EE]">
                 <ArrowRightLeft className="w-3.5 h-3.5" />
                 <span>Exercise Alternatives &amp; Variations</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
                 <div className="p-2.5 rounded-xl bg-white dark:bg-[#151C28] border border-black/5 dark:border-white/10">
                   <div className="text-[10px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Home Option</div>
-                  <div className="font-semibold mt-0.5 text-[#142131] dark:text-[#F4F7FA]">{inspectedExercise.homeAlternative}</div>
+                  <div className="font-semibold mt-0.5 text-[#0B0F17] dark:text-[#F4F7FA]">{inspectedExercise.homeAlternative}</div>
                 </div>
                 <div className="p-2.5 rounded-xl bg-white dark:bg-[#151C28] border border-black/5 dark:border-white/10">
-                  <div className="text-[10px] font-bold uppercase text-[#C6F432]">Easier</div>
-                  <div className="font-semibold mt-0.5 text-[#142131] dark:text-[#F4F7FA]">{inspectedExercise.beginnerVariation}</div>
+                  <div className="text-[10px] font-bold uppercase text-[#3f6212] dark:text-[#C6F432]">Easier</div>
+                  <div className="font-semibold mt-0.5 text-[#0B0F17] dark:text-[#F4F7FA]">{inspectedExercise.beginnerVariation}</div>
                 </div>
                 <div className="p-2.5 rounded-xl bg-white dark:bg-[#151C28] border border-black/5 dark:border-white/10">
                   <div className="text-[10px] font-bold uppercase text-[#FF9F43]">Harder</div>
-                  <div className="font-semibold mt-0.5 text-[#142131] dark:text-[#F4F7FA]">{inspectedExercise.advancedVariation}</div>
+                  <div className="font-semibold mt-0.5 text-[#0B0F17] dark:text-[#F4F7FA]">{inspectedExercise.advancedVariation}</div>
                 </div>
               </div>
               {similarAlternatives.length > 0 && (
@@ -242,7 +258,7 @@ export const ExerciseInspectModal: React.FC = () => {
                       key={alt.id}
                       type="button"
                       onClick={() => openExerciseDemo(alt)}
-                      className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white dark:bg-[#151C28] border border-black/10 dark:border-white/10 hover:border-[#E11D48]/60 text-[11px] font-bold text-[#142131] dark:text-[#F4F7FA] cursor-pointer transition-colors"
+                      className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white dark:bg-[#151C28] border border-black/10 dark:border-white/10 hover:border-[#E11D48]/60 text-[11px] font-bold text-[#0B0F17] dark:text-[#F4F7FA] cursor-pointer transition-colors"
                     >
                       {alt.name}
                     </button>
@@ -260,7 +276,7 @@ export const ExerciseInspectModal: React.FC = () => {
                   <div className="font-extrabold uppercase tracking-wider text-[#E11D48]">
                     Key Form Cue
                   </div>
-                  <p className="font-semibold text-[#142131] dark:text-[#F4F7FA] leading-relaxed">
+                  <p className="font-semibold text-[#0B0F17] dark:text-[#F4F7FA] leading-relaxed">
                     {inspectedExercise.visualCues[0]}
                   </p>
                 </div>
@@ -323,36 +339,50 @@ export const ExerciseInspectModal: React.FC = () => {
               <div className="flex items-start gap-2 text-xs text-[#475569] dark:text-[#94A3B8] p-3 rounded-2xl bg-[#FF9F43]/10 border border-[#FF9F43]/25">
                 <ShieldAlert className="w-4 h-4 shrink-0 text-[#FF9F43] mt-0.5" />
                 <div>
-                  <span className="font-bold block text-[#142131] dark:text-[#F4F7FA]">Safety &amp; Form Tip</span>
+                  <span className="font-bold block text-[#0B0F17] dark:text-[#F4F7FA]">Safety &amp; Form Tip</span>
                   <span>{inspectedExercise.safetyInstructions}</span>
                 </div>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={handlePrimaryAction}
-                className="min-h-[48px] py-3 px-4 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white font-extrabold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
-              >
-                {isCurrentActiveExercise ? (
-                  <>
-                    <ChevronRight className="w-4 h-4" />
-                    <span>{hasNextInSession ? 'Next Exercise' : 'Resume Workout'}</span>
-                  </>
-                ) : (
-                  <>
+              {isCurrentActiveExercise ? (
+                <button
+                  type="button"
+                  onClick={handlePrimaryAction}
+                  className="min-h-[48px] py-3 px-4 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white font-extrabold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                  <span>{hasNextInSession ? 'Next Exercise' : 'Resume Workout'}</span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleStartExercise}
+                    className="min-h-[48px] py-3 px-4 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white font-extrabold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>Start Exercise</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePrimaryAction}
+                    className="min-h-[48px] py-3 px-4 rounded-2xl bg-[#C6F432] hover:bg-[#b5e424] text-[#0B0F17] font-extrabold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  >
                     <Plus className="w-4 h-4" />
                     <span>Add to Workout</span>
-                  </>
-                )}
-              </button>
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 onClick={handleAskCoach}
-                className="min-h-[48px] py-3 px-4 rounded-2xl bg-black/[0.06] dark:bg-[#0B0F17] hover:bg-black/10 dark:hover:bg-white/10 text-[#142131] dark:text-[#F4F7FA] border border-black/10 dark:border-white/10 font-bold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                className={`${
+                  isCurrentActiveExercise ? '' : 'sm:col-span-2 '
+                }min-h-[48px] py-3 px-4 rounded-2xl bg-black/[0.06] dark:bg-[#0B0F17] hover:bg-black/10 dark:hover:bg-white/10 text-[#0B0F17] dark:text-[#F4F7FA] border border-black/10 dark:border-white/10 font-bold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer`}
               >
-                <Sparkles className="w-4 h-4 text-[#A78BFA]" />
+                <Sparkles className="w-4 h-4 text-[#7c3aed] dark:text-[#A78BFA]" />
                 <span>Ask Coach</span>
               </button>
             </div>

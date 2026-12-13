@@ -194,7 +194,7 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
     const hemi = new THREE.HemisphereLight(0xf4f7fa, 0x151c28, heroMode ? 1.02 : 0.9);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfff7f0, heroMode ? 2.1 : 1.78);
+    const keyLight = new THREE.DirectionalLight(0xfff7f0, heroMode ? 2.25 : 1.82);
     keyLight.position.set(2.4, 4.4, 3.3);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -209,11 +209,11 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xe11d48, heroMode ? 1.55 : 1.1);
+    const rimLight = new THREE.DirectionalLight(0xe11d48, heroMode ? 1.25 : 1.08);
     rimLight.position.set(-2.3, 2.4, -2.5);
     scene.add(rimLight);
 
-    const fillLight = new THREE.DirectionalLight(0x22d3ee, heroMode ? 0.62 : 0.36);
+    const fillLight = new THREE.DirectionalLight(0x22d3ee, heroMode ? 0.58 : 0.38);
     fillLight.position.set(2.6, 1.8, -2.0);
     scene.add(fillLight);
 
@@ -253,21 +253,27 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
       scene.add(floor);
     }
 
-    const ringGeo = new THREE.RingGeometry(heroMode ? 0.54 : 0.7, heroMode ? 0.568 : 0.75, 64);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: highlightLime && selectedMuscle ? 0xc6f432 : 0xe11d48,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: heroMode ? 0.78 : 0.9,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    });
-    ringMatRef.current = ringMat;
-    const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.005;
-    scene.add(ring);
+    let ringGeo: THREE.BufferGeometry | null = null;
+    let ringMat: THREE.MeshBasicMaterial | null = null;
+    if (!heroMode) {
+      ringGeo = new THREE.RingGeometry(1.44, 1.48, 64);
+      ringMat = new THREE.MeshBasicMaterial({
+        color: highlightLime && selectedMuscle ? 0xc6f432 : 0xe11d48,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.34,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
+      ringMatRef.current = ringMat;
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.005;
+      scene.add(ring);
+    } else {
+      ringMatRef.current = null;
+    }
 
     const rig = buildAthleticHumanRig(theme);
     rigRef.current = rig;
@@ -435,8 +441,8 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
       shadowGeo?.dispose();
       shadowMat?.dispose();
       shadowTex?.dispose();
-      ringGeo.dispose();
-      ringMat.dispose();
+      ringGeo?.dispose();
+      ringMat?.dispose();
       envTexture.dispose();
       renderer.dispose();
     };
@@ -537,7 +543,7 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
               className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
                 viewSide === 'front'
                   ? 'bg-[#E11D48] text-white'
-                  : 'bg-[#FFFFFF] dark:bg-[#151C28] text-[#142131] dark:text-[#F4F7FA] border border-black/10 dark:border-white/10'
+                  : 'bg-[#FFFFFF] dark:bg-[#151C28] text-[#0B0F17] dark:text-[#F4F7FA] border border-black/10 dark:border-white/10'
               }`}
             >
               Front
@@ -548,7 +554,7 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
               className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
                 viewSide === 'back'
                   ? 'bg-[#E11D48] text-white'
-                  : 'bg-[#FFFFFF] dark:bg-[#151C28] text-[#142131] dark:text-[#F4F7FA] border border-black/10 dark:border-white/10'
+                  : 'bg-[#FFFFFF] dark:bg-[#151C28] text-[#0B0F17] dark:text-[#F4F7FA] border border-black/10 dark:border-white/10'
               }`}
             >
               Back
@@ -558,7 +564,7 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
           <button
             type="button"
             onClick={resetCamera}
-            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] text-[#142131] dark:text-[#F4F7FA] border border-black/10 dark:border-white/10 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] text-[#0B0F17] dark:text-[#F4F7FA] border border-black/10 dark:border-white/10 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5 text-[#475569] dark:text-[#94A3B8]" />
             <span>Reset View</span>

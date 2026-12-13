@@ -153,30 +153,26 @@ function getSharedEngine(): SharedStageEngine | null {
     rimLight.position.set(-2.4, 2.3, -2.4);
     scene.add(rimLight);
 
-    const grid = new THREE.GridHelper(3.2, 12, 0x475569, 0x1e293b);
-    grid.position.y = 0.002;
-    scene.add(grid);
-
     const floorGeo = new THREE.CircleGeometry(1.45, 40);
     const floorMat = new THREE.MeshStandardMaterial({
       color: 0x151c28,
-      roughness: 0.72,
+      roughness: 0.74,
       metalness: 0.12,
     });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     scene.add(floor);
 
-    const ringGeo = new THREE.RingGeometry(0.95, 1.01, 44);
+    const ringGeo = new THREE.RingGeometry(1.4, 1.44, 48);
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0xe11d48,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.22,
     });
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.005;
+    ring.position.y = 0.004;
     scene.add(ring);
 
     const rigLight = buildAthleticHumanRig('light');
@@ -299,7 +295,11 @@ export const InlineExerciseDemo3D: React.FC<InlineExerciseDemo3DProps> = ({
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [isVisible, setIsVisible] = useState(false);
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      ? false
+      : true
+  );
   const [fallback, setFallback] = useState(false);
 
   const phaseOffsetRef = useRef(Math.random() * 2.5);
@@ -375,7 +375,7 @@ export const InlineExerciseDemo3D: React.FC<InlineExerciseDemo3DProps> = ({
           <button
             type="button"
             onClick={() => setIsPlaying((p) => !p)}
-            className="min-h-[36px] px-3 py-1 rounded-lg bg-[#FFFFFF] dark:bg-[#151C28] text-[#142131] dark:text-[#F4F7FA] border border-black/10 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[36px] px-3 py-1 rounded-lg bg-[#FFFFFF] dark:bg-[#151C28] text-[#0B0F17] dark:text-[#F4F7FA] border border-black/10 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
           >
             {isPlaying ? <Pause className="w-3.5 h-3.5 text-[#E11D48]" /> : <Play className="w-3.5 h-3.5 text-[#E11D48]" />}
             <span>{isPlaying ? 'Pause' : 'Play'}</span>

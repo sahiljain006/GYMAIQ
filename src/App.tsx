@@ -267,15 +267,15 @@ const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/10 dark:border-white/15 p-5 sm:p-6 space-y-4 max-h-[92vh] overflow-y-auto shadow-2xl"
+        className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/15 p-5 sm:p-6 space-y-4 max-h-[92vh] overflow-y-auto shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#C91F46]">
+            <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#E11D48]">
               GYMAIQ Account
             </div>
-            <h2 className="font-display text-2xl font-extrabold uppercase text-[#142131] dark:text-[#F5F7FA]">
+            <h2 className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
               Sign In or Create Account
             </h2>
           </div>
@@ -290,21 +290,29 @@ const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
         </div>
 
         {!isFirebaseConfigured && (
-          <div className="p-3.5 rounded-2xl bg-[#101722] text-[#F5F7FA] border border-white/15 text-xs space-y-1.5">
-            <div className="flex items-center gap-1.5 font-extrabold text-[#C4F451]">
+          <div className="p-3.5 rounded-2xl bg-[#0B0F17] text-[#F4F7FA] border border-white/15 text-xs space-y-1.5">
+            <div className="flex items-center gap-1.5 font-extrabold text-[#C6F432]">
               <Info className="w-4 h-4 shrink-0" />
-              <span>Guest Mode Active ({FIREBASE_PROJECT_ID})</span>
+              <span>Guest Mode Active</span>
             </div>
-            <p className="text-[#B5C1D0] leading-relaxed">
-              Missing config:{' '}
-              <code className="text-white">
-                {MISSING_FIREBASE_ENV_VARS.length > 0
-                  ? MISSING_FIREBASE_ENV_VARS.join(', ')
-                  : 'VITE_FIREBASE_API_KEY'}
-              </code>{' '}
-              for project <code className="text-white">{FIREBASE_PROJECT_ID}</code> (DB:{' '}
-              <code className="text-white">{FIREBASE_DATABASE_ID}</code>). All workouts and AI Coach work locally in Guest Mode.
+            <p className="text-[#94A3B8] leading-relaxed">
+              Workouts, progress, and AI Coach are saved locally on this device in Guest Mode.
             </p>
+            <details className="pt-0.5">
+              <summary className="cursor-pointer font-bold text-[#94A3B8] hover:text-white select-none">
+                Developer details
+              </summary>
+              <p className="mt-1.5 text-[#94A3B8] leading-relaxed">
+                Missing config:{' '}
+                <code className="text-white">
+                  {MISSING_FIREBASE_ENV_VARS.length > 0
+                    ? MISSING_FIREBASE_ENV_VARS.join(', ')
+                    : 'VITE_FIREBASE_API_KEY'}
+                </code>{' '}
+                for project <code className="text-white">{FIREBASE_PROJECT_ID}</code> (DB:{' '}
+                <code className="text-white">{FIREBASE_DATABASE_ID}</code>).
+              </p>
+            </details>
           </div>
         )}
 
@@ -312,18 +320,18 @@ const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
           type="button"
           onClick={handleGoogle}
           disabled={busy}
-          className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#101722] dark:bg-[#F5F7FA] text-[#F5F7FA] dark:text-[#142131] text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+          className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#0B0F17] dark:bg-[#F4F7FA] text-[#F4F7FA] dark:text-[#0B0F17] text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
         >
-          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4 text-[#C91F46]" />}
+          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4 text-[#E11D48]" />}
           <span>Continue with Google</span>
         </button>
 
-        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#F1F4F8] dark:bg-[#101722]">
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17]">
           <button
             type="button"
             onClick={() => setMode('email')}
             className={`min-h-[44px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer ${
-              mode === 'email' ? 'bg-[#C91F46] text-white' : 'text-[#4B5B70] dark:text-[#B5C1D0]'
+              mode === 'email' ? 'bg-[#E11D48] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
             }`}
           >
             <Mail className="w-3.5 h-3.5" />
@@ -333,7 +341,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
             type="button"
             onClick={() => setMode('phone')}
             className={`min-h-[44px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer ${
-              mode === 'phone' ? 'bg-[#C91F46] text-white' : 'text-[#4B5B70] dark:text-[#B5C1D0]'
+              mode === 'phone' ? 'bg-[#E11D48] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
             }`}
           >
             <Phone className="w-3.5 h-3.5" />
@@ -342,13 +350,13 @@ const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
         </div>
 
         {authError && (
-          <div className="p-3 rounded-xl bg-[#C91F46]/12 border border-[#C91F46]/40 text-xs font-semibold text-[#C91F46]">
+          <div className="p-3 rounded-xl bg-[#E11D48]/12 border border-[#E11D48]/40 text-xs font-semibold text-[#E11D48]">
             {authError}
           </div>
         )}
 
         {localMsg && (
-          <div className="p-3 rounded-xl bg-[#C4F451]/15 border border-[#C4F451]/45 text-xs font-bold text-[#142131] dark:text-[#C4F451] flex items-center gap-2">
+          <div className="p-3 rounded-xl bg-[#C6F432]/15 border border-[#C6F432]/45 text-xs font-bold text-[#3f6212] dark:text-[#C6F432] flex items-center gap-2">
             <Check className="w-4 h-4 shrink-0" />
             <span>{localMsg}</span>
           </div>
@@ -358,7 +366,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
           <form onSubmit={handleEmailSubmit} className="space-y-3">
             {emailAction === 'signup' && (
               <div>
-                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">
+                <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">
                   Your Name
                 </label>
                 <input
@@ -366,13 +374,13 @@ const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Athlete name"
-                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] border border-black/10 dark:border-white/10 text-sm"
+                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm"
                 />
               </div>
             )}
 
             <div>
-              <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">
+              <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">
                 Email Address
               </label>
               <input
@@ -381,13 +389,13 @@ const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] border border-black/10 dark:border-white/10 text-sm"
+                className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm"
               />
             </div>
 
             {emailAction !== 'reset' && (
               <div>
-                <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">
+                <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">
                   Password
                 </label>
                 <input
@@ -397,7 +405,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="At least 6 characters"
-                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] border border-black/10 dark:border-white/10 text-sm"
+                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm"
                 />
               </div>
             )}
@@ -405,7 +413,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
             <button
               type="submit"
               disabled={busy}
-              className="w-full min-h-[48px] rounded-2xl bg-[#C91F46] hover:bg-[#a9193a] text-white text-sm font-extrabold uppercase tracking-wide cursor-pointer disabled:opacity-50"
+              className="w-full min-h-[48px] rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-sm font-extrabold uppercase tracking-wide cursor-pointer disabled:opacity-50"
             >
               {busy
                 ? 'Please wait...'
@@ -420,14 +428,14 @@ const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
               <button
                 type="button"
                 onClick={() => setEmailAction(emailAction === 'signup' ? 'signin' : 'signup')}
-                className="min-h-[44px] px-1 text-[#C91F46] font-bold hover:underline cursor-pointer"
+                className="min-h-[44px] px-1 text-[#E11D48] font-bold hover:underline cursor-pointer"
               >
                 {emailAction === 'signup' ? 'Already have an account? Sign In' : 'New to GYMAIQ? Create account'}
               </button>
               <button
                 type="button"
                 onClick={() => setEmailAction(emailAction === 'reset' ? 'signin' : 'reset')}
-                className="min-h-[44px] px-1 text-[#4B5B70] dark:text-[#B5C1D0] hover:underline cursor-pointer"
+                className="min-h-[44px] px-1 text-[#475569] dark:text-[#94A3B8] hover:underline cursor-pointer"
               >
                 {emailAction === 'reset' ? 'Back to Sign In' : 'Forgot password?'}
               </button>
@@ -436,7 +444,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
         ) : confirmationResult ? (
           <form onSubmit={handleVerifyOtp} className="space-y-3">
             <div>
-              <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">
+              <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">
                 6-Digit SMS Code
               </label>
               <input
@@ -446,13 +454,13 @@ const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
                 value={otpCode}
                 onChange={(e) => setOtpCode(e.target.value)}
                 placeholder="123456"
-                className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] border border-black/10 dark:border-white/10 text-sm font-mono-tabular"
+                className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm font-mono-tabular"
               />
             </div>
             <button
               type="submit"
               disabled={busy}
-              className="w-full min-h-[48px] rounded-2xl bg-[#C91F46] hover:bg-[#a9193a] text-white text-sm font-extrabold uppercase cursor-pointer"
+              className="w-full min-h-[48px] rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-sm font-extrabold uppercase cursor-pointer"
             >
               Verify Code &amp; Sign In
             </button>
@@ -460,7 +468,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
         ) : (
           <form onSubmit={handleSendPhoneCode} className="space-y-3">
             <div>
-              <label className="text-[11px] font-bold uppercase text-[#4B5B70] dark:text-[#B5C1D0]">
+              <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">
                 Phone Number (with country code)
               </label>
               <input
@@ -469,13 +477,13 @@ const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
                 value={phoneNumber}
                 onChange={(e) => setPhoneNumber(e.target.value)}
                 placeholder="+91 98765 43210"
-                className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F1F4F8] dark:bg-[#101722] border border-black/10 dark:border-white/10 text-sm"
+                className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm"
               />
             </div>
             <button
               type="submit"
               disabled={busy}
-              className="w-full min-h-[48px] rounded-2xl bg-[#C91F46] hover:bg-[#a9193a] text-white text-sm font-extrabold uppercase cursor-pointer"
+              className="w-full min-h-[48px] rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-sm font-extrabold uppercase cursor-pointer"
             >
               Send SMS Code
             </button>
@@ -486,7 +494,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
         <button
           type="button"
           onClick={onClose}
-          className="w-full min-h-[44px] rounded-xl bg-black/[0.04] dark:bg-[#101722] text-xs font-bold text-[#4B5B70] dark:text-[#B5C1D0] cursor-pointer"
+          className="w-full min-h-[44px] rounded-xl bg-black/[0.04] dark:bg-[#0B0F17] text-xs font-bold text-[#475569] dark:text-[#94A3B8] cursor-pointer"
         >
           Continue in Guest Mode
         </button>
@@ -600,8 +608,8 @@ const GymShell: React.FC = () => {
       <OfflineIndicator />
 
       {/* Top Navigation Bar */}
-      <header className="h-14 sm:h-16 px-4 sm:px-6 border-b border-black/[0.08] dark:border-white/[0.08] bg-white/95 dark:bg-[#0B0F17]/95 backdrop-blur-xl sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto h-full flex items-center justify-between gap-2 sm:gap-6">
+      <header className="h-14 sm:h-16 px-3 sm:px-4 lg:px-6 border-b border-black/[0.08] dark:border-white/[0.08] bg-white/95 dark:bg-[#0B0F17]/95 backdrop-blur-xl sticky top-0 z-30">
+        <div className="max-w-6xl mx-auto h-full flex items-center justify-between gap-2 md:gap-3 lg:gap-6">
           {/* Left: Back Button (when applicable) + Brand */}
           <div className="flex items-center gap-1.5 shrink-0">
             {canGoBack && (
@@ -612,14 +620,14 @@ const GymShell: React.FC = () => {
                 className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl bg-black/[0.05] dark:bg-[#151C28] hover:bg-black/10 dark:hover:bg-white/15 text-[#0B0F17] dark:text-[#F4F7FA] text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
-                <span className="hidden sm:inline">Back</span>
+                <span className="hidden lg:inline">Back</span>
               </button>
             )}
 
             <button
               type="button"
               onClick={() => handleSelectSection('today')}
-              className="min-h-[44px] font-display text-2xl sm:text-[28px] font-extrabold tracking-wide uppercase whitespace-nowrap shrink-0 cursor-pointer text-[#0B0F17] dark:text-[#F4F7FA] flex items-center gap-1.5"
+              className="min-h-[44px] font-display text-2xl lg:text-[28px] font-extrabold tracking-wide uppercase whitespace-nowrap shrink-0 cursor-pointer text-[#0B0F17] dark:text-[#F4F7FA] flex items-center gap-1.5"
             >
               <span>
                 GYM<span className="text-[#E11D48]">AIQ</span>
@@ -628,7 +636,7 @@ const GymShell: React.FC = () => {
           </div>
 
           {/* Center: Clean 5-Tab Desktop Navigation */}
-          <nav className="hidden md:flex items-center gap-7 text-base font-bold tracking-wide">
+          <nav className="hidden md:flex items-center gap-3.5 lg:gap-7 text-sm lg:text-base font-bold tracking-wide">
             {NAV_TABS.map((tab) => {
               const active = activeSection === tab.id;
               return (
@@ -639,7 +647,7 @@ const GymShell: React.FC = () => {
                   className={`font-display uppercase py-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer relative flex items-center gap-1.5 ${
                     active
                       ? 'text-[#E11D48] border-b-2 border-[#E11D48]'
-                      : 'text-[#4B5B70] dark:text-[#94A3B8] hover:text-[#E11D48]'
+                      : 'text-[#475569] dark:text-[#94A3B8] hover:text-[#E11D48]'
                   }`}
                 >
                   <span>{tab.label}</span>
@@ -660,7 +668,7 @@ const GymShell: React.FC = () => {
               onClick={toggleTheme}
               title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               aria-label="Toggle theme"
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-black/[0.06] dark:bg-[#1B2736] hover:bg-black/10 dark:hover:bg-white/15 text-[#C91F46] transition-colors cursor-pointer"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-black/[0.06] dark:bg-[#151C28] hover:bg-black/10 dark:hover:bg-white/15 text-[#E11D48] transition-colors cursor-pointer"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
@@ -669,7 +677,7 @@ const GymShell: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setAuthModalOpen(true)}
-                className="min-h-[44px] px-3.5 sm:px-4 py-2 rounded-xl bg-[#C91F46] hover:bg-[#a9193a] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-sm"
+                className="min-h-[44px] px-3.5 sm:px-4 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-sm"
               >
                 <LogIn className="w-3.5 h-3.5" />
                 <span>Sign In</span>
@@ -680,7 +688,7 @@ const GymShell: React.FC = () => {
                   type="button"
                   onClick={() => setAccountMenuOpen((o) => !o)}
                   aria-expanded={accountMenuOpen}
-                  className="min-h-[44px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-black/[0.06] dark:bg-[#1B2736] hover:bg-black/10 dark:hover:bg-white/15 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-black/[0.06] dark:bg-[#151C28] hover:bg-black/10 dark:hover:bg-white/15 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap"
                 >
                   {profile.photoUrl ? (
                     <img
@@ -690,16 +698,16 @@ const GymShell: React.FC = () => {
                       className="w-6 h-6 rounded-md object-cover"
                     />
                   ) : (
-                    <span className="w-6 h-6 rounded-md bg-[#C91F46] text-white font-display font-extrabold flex items-center justify-center text-xs">
+                    <span className="w-6 h-6 rounded-md bg-[#E11D48] text-white font-display font-extrabold flex items-center justify-center text-xs">
                       {(profile.displayName || 'A').slice(0, 1).toUpperCase()}
                     </span>
                   )}
                   <span className="max-w-[90px] truncate hidden sm:inline">{profile.displayName}</span>
-                  <ChevronDown className="w-3.5 h-3.5 text-[#4B5B70] dark:text-[#B5C1D0]" />
+                  <ChevronDown className="w-3.5 h-3.5 text-[#475569] dark:text-[#94A3B8]" />
                 </button>
 
                 {accountMenuOpen && (
-                  <div className="absolute right-0 mt-2 w-44 rounded-2xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/10 dark:border-white/15 shadow-xl p-1.5 z-50 space-y-1">
+                  <div className="absolute right-0 mt-2 w-44 rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/15 shadow-xl p-1.5 z-50 space-y-1">
                     <button
                       type="button"
                       onClick={() => {
@@ -708,7 +716,7 @@ const GymShell: React.FC = () => {
                       }}
                       className="w-full min-h-[44px] px-3 rounded-xl hover:bg-black/[0.05] dark:hover:bg-white/10 text-xs font-bold flex items-center gap-2 text-left cursor-pointer"
                     >
-                      <User className="w-4 h-4 text-[#C91F46]" />
+                      <User className="w-4 h-4 text-[#E11D48]" />
                       <span>View Profile</span>
                     </button>
                     <button
@@ -717,7 +725,7 @@ const GymShell: React.FC = () => {
                         setAccountMenuOpen(false);
                         setSignOutConfirmOpen(true);
                       }}
-                      className="w-full min-h-[44px] px-3 rounded-xl hover:bg-[#C91F46]/12 text-xs font-bold flex items-center gap-2 text-left text-[#C91F46] cursor-pointer"
+                      className="w-full min-h-[44px] px-3 rounded-xl hover:bg-[#E11D48]/12 text-xs font-bold flex items-center gap-2 text-left text-[#E11D48] cursor-pointer"
                     >
                       <LogOut className="w-4 h-4" />
                       <span>Sign Out</span>
@@ -789,7 +797,7 @@ const GymShell: React.FC = () => {
                   className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors cursor-pointer relative ${
                     active
                       ? 'text-[#E11D48]'
-                      : 'text-[#4B5B70] dark:text-[#94A3B8] hover:text-[#E11D48]'
+                      : 'text-[#475569] dark:text-[#94A3B8] hover:text-[#E11D48]'
                   }`}
                 >
                   <div className="relative">
@@ -815,14 +823,14 @@ const GymShell: React.FC = () => {
           onClick={() => setSignOutConfirmOpen(false)}
         >
           <div
-            className="w-full max-w-sm rounded-3xl bg-[#FFFFFF] dark:bg-[#1B2736] border border-black/10 dark:border-white/15 p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-sm rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/15 p-5 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div>
-              <h2 className="font-display text-2xl font-extrabold uppercase text-[#142131] dark:text-[#F5F7FA]">
+              <h2 className="font-display text-2xl font-extrabold uppercase text-[#0B0F17] dark:text-[#F4F7FA]">
                 Sign out of GYMAIQ?
               </h2>
-              <p className="text-xs text-[#4B5B70] dark:text-[#B5C1D0] mt-1">
+              <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">
                 Your synced data stays safely stored in your cloud account. You can sign back in anytime.
               </p>
             </div>
@@ -830,7 +838,7 @@ const GymShell: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSignOutConfirmOpen(false)}
-                className="min-h-[44px] rounded-xl bg-black/[0.06] dark:bg-[#101722] text-xs font-bold cursor-pointer"
+                className="min-h-[44px] rounded-xl bg-black/[0.06] dark:bg-[#0B0F17] text-xs font-bold cursor-pointer"
               >
                 Stay Signed In
               </button>
@@ -840,7 +848,7 @@ const GymShell: React.FC = () => {
                   setSignOutConfirmOpen(false);
                   await logout();
                 }}
-                className="min-h-[44px] rounded-xl bg-[#C91F46] hover:bg-[#a9193a] text-white text-xs font-extrabold cursor-pointer"
+                className="min-h-[44px] rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold cursor-pointer"
               >
                 Sign Out
               </button>
