@@ -64,11 +64,17 @@ export const ExerciseInspectModal: React.FC = () => {
     ? inspectedExercise.commonMistakes.filter(Boolean)
     : [];
 
-  const similarAlternatives = EXERCISES.filter(
+  const primaryMatches = EXERCISES.filter(
+    (ex) => ex.id !== inspectedExercise.id && ex.targetMuscle === inspectedExercise.targetMuscle
+  );
+  const secondaryBodyPartMatches = EXERCISES.filter(
     (ex) =>
       ex.id !== inspectedExercise.id &&
-      (ex.targetMuscle === inspectedExercise.targetMuscle || ex.bodyPart === inspectedExercise.bodyPart)
-  ).slice(0, 3);
+      ex.targetMuscle !== inspectedExercise.targetMuscle &&
+      ex.bodyPart === inspectedExercise.bodyPart
+  );
+  const similarAlternatives = [...primaryMatches, ...secondaryBodyPartMatches].slice(0, 3);
+  const variations = Array.isArray(inspectedExercise.variations) ? inspectedExercise.variations : [];
 
   const isCurrentActiveExercise = Boolean(
     activeWorkout &&
@@ -258,6 +264,40 @@ export const ExerciseInspectModal: React.FC = () => {
                   <div className="font-semibold mt-0.5 text-[#0B0F17] dark:text-[#F4F7FA]">{inspectedExercise.advancedVariation}</div>
                 </div>
               </div>
+              {variations.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
+                    Equipment &amp; Technique Variations
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {variations.map((v) => (
+                      <div
+                        key={v.name}
+                        className="p-2.5 rounded-xl bg-white dark:bg-[#151C28] border border-black/5 dark:border-white/10 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#0B0F17] dark:text-[#F4F7FA]">{v.name}</span>
+                          {v.difficulty && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10 text-[#475569] dark:text-[#94A3B8] shrink-0">
+                              {v.difficulty}
+                            </span>
+                          )}
+                        </div>
+                        {v.equipment && (
+                          <div className="text-[11px] text-[#0e7490] dark:text-[#22D3EE] mt-0.5 font-medium">
+                            Gear: {v.equipment}
+                          </div>
+                        )}
+                        {v.note && (
+                          <p className="text-[11px] text-[#475569] dark:text-[#94A3B8] mt-1 leading-snug">
+                            {v.note}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               {similarAlternatives.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 pt-1">
                   <span className="text-[11px] font-semibold text-[#475569] dark:text-[#94A3B8] mr-1">Swap to:</span>

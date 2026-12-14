@@ -10,6 +10,7 @@ import {
   isFirebaseConfigured,
   logWorkoutSession,
   removeNutritionLog,
+  removeWorkoutSession,
   saveCoachMessage,
   saveWorkoutPlan,
   sendEmailPasswordReset,
@@ -24,6 +25,7 @@ import {
   subscribeWorkoutPlans,
   subscribeWorkouts,
   updateUserProfileFields,
+  updateWorkoutSession,
 } from '../services/firebase';
 import {
   ActiveWorkoutSession,
@@ -46,13 +48,14 @@ import {
   WorkoutPlan,
   WorkoutSessionExercise,
 } from '../types/gym';
-import { EXERCISES } from '../data/exercises';
+import { resolveExerciseById } from '../data/exercises';
 import {
   computeStreakDays,
   generateWeeklySchedule,
   getTodayDateStr,
   isHoldLikeExercise,
   isZeroEquipmentExercise,
+  recomputePersonalRecordsFromHistory,
   rescheduleMissedDay,
 } from '../utils/fitnessMath';
 import { trackGymEvent } from '../utils/analytics';
@@ -154,8 +157,11 @@ interface GymContextValue {
   arenaSelectedMuscle: MuscleId | null;
   setArenaSelectedMuscle: (m: MuscleId | null) => void;
   jumpToMuscleExercises: (region: MuscleRegion, muscleId?: MuscleId) => void;
+  muscleFilterJumpNonce: number;
   openGoalLabRequested: boolean;
   setOpenGoalLabRequested: (v: boolean) => void;
+  openFoodLogRequested: boolean;
+  setOpenFoodLogRequested: (v: boolean) => void;
   inspectedExercise: Exercise | null;
   setInspectedExercise: (ex: Exercise | null) => void;
   openExerciseDemo: (ex: Exercise) => void;
@@ -206,8 +212,26 @@ interface GymContextValue {
     estimatedCalories?: number;
   }) => Promise<{ log: WorkoutLog; newPrs: string[]; earnedXp: number } | null>;
   workoutHistory: WorkoutLog[];
+  editWorkoutSession: (
+    id: string,
+    updates: {
+      title: string;
+      durationMinutes: number;
+      exercises: WorkoutLog['exercises'];
+    }
+  ) => Promise<void>;
+  deleteWorkoutSession: (id: string) => Promise<void>;
   nutritionLogs: NutritionLog[];
   logNutritionEntry: (entry: Omit<NutritionLog, 'id' | 'userId' | 'createdAt'>) => Promise<void>;
+  editNutritionEntry: (
+    id: string,
+    updates: Partial<
+      Pick<
+        NutritionLog,
+        'foodName' | 'mealType' | 'servingLabel' | 'calories' | 'proteinG' | 'carbsG' | 'fatsG' | 'waterMl'
+      >
+    >
+  ) => Promise<void>;
   deleteNutritionEntry: (id: string) => Promise<void>;
   measurements: BodyMeasurement[];
   logMeasurement: (entry: Omit<BodyMeasurement, 'id' | 'userId' | 'createdAt'>) => Promise<void>;
@@ -419,7 +443,7 @@ function normalizeActiveWorkout(raw: unknown): ActiveWorkoutSession | null {
   }
 
   const normalizedExercises: WorkoutSessionExercise[] = exercises.map((ex) => {
-    const catalogMatch = EXERCISES.find((c) => c.id === ex.exerciseId);
+    const catalogMatch = resolveExerciseById(ex.exerciseId);
     const isHold = isHoldLikeExercise({
       exerciseId: ex.exerciseId,
       name: ex.name,
@@ -488,7 +512,9 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [selectedMuscleRegion, setSelectedMuscleRegion] = useState<MuscleRegion | 'All'>('All');
   const [selectedAnatomyMuscle, setSelectedAnatomyMuscle] = useState<MuscleId>('chest');
   const [arenaSelectedMuscle, setArenaSelectedMuscle] = useState<MuscleId | null>(null);
+  const [muscleFilterJumpNonce, setMuscleFilterJumpNonce] = useState<number>(0);
   const [openGoalLabRequested, setOpenGoalLabRequested] = useState(false);
+  const [openFoodLogRequested, setOpenFoodLogRequested] = useState(false);
   const [inspectedExercise, setInspectedExerciseState] = useState<Exercise | null>(null);
   const trainScrollTopRef = useRef<number>(0);
 
@@ -938,6 +964,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       pushBrowserHistoryMarker('train');
       if (muscleId) setSelectedAnatomyMuscle(muscleId);
       setSelectedMuscleRegion(region);
+      setMuscleFilterJumpNonce((n) => n + 1);
       setTrainSubModeState('exercises');
       setActiveSectionState('train');
     },
@@ -1076,6 +1103,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       await signUpWithEmail(email, password, displayName);
       setAuthModalOpen(false);
+      trackGymEvent('Account Created', { method: 'email' });
       trackGymEvent('Sign In Completed', { method: 'register' });
       return true;
     } catch (err) {
@@ -1243,6 +1271,11 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `nut-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       userId: firebaseUser?.uid || 'guest-athlete',
     };
+    if ((entry.waterMl || 0) > 0 && (entry.calories || 0) === 0) {
+      trackGymEvent('Water Logged', { ml: Math.round(entry.waterMl || 0) });
+    } else {
+      trackGymEvent('Food Logged', { mealType: entry.mealType, calories: Math.round(entry.calories || 0) });
+    }
     if (firebaseUser) {
       try {
         await ensureUserProfile(firebaseUser.uid, buildInitialProfilePayload(firebaseUser));
@@ -1253,6 +1286,44 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
     const next = [localItem, ...nutritionLogs].slice(0, 60);
+    setNutritionLogs(next);
+    writeStoredJson(scopedStorageKey(storageScope, 'nutrition_logs'), next);
+  };
+
+  const editNutritionEntry = async (
+    id: string,
+    updates: Partial<
+      Pick<
+        NutritionLog,
+        'foodName' | 'mealType' | 'servingLabel' | 'calories' | 'proteinG' | 'carbsG' | 'fatsG' | 'waterMl'
+      >
+    >
+  ) => {
+    const existing = nutritionLogs.find((n) => n.id === id);
+    if (!existing) return;
+    const updatedPayload: Omit<NutritionLog, 'id' | 'userId' | 'createdAt'> = {
+      dateStr: existing.dateStr,
+      mealType: updates.mealType ?? existing.mealType,
+      foodName: updates.foodName ?? existing.foodName,
+      servingLabel: updates.servingLabel ?? existing.servingLabel,
+      calories: updates.calories ?? existing.calories,
+      proteinG: updates.proteinG ?? existing.proteinG,
+      carbsG: updates.carbsG ?? existing.carbsG,
+      fatsG: updates.fatsG ?? existing.fatsG,
+      waterMl: updates.waterMl ?? existing.waterMl,
+    };
+
+    if (firebaseUser && !id.startsWith('nut-')) {
+      try {
+        await addNutritionLog(firebaseUser.uid, updatedPayload);
+        await removeNutritionLog(firebaseUser.uid, id);
+        return;
+      } catch {
+        showToast('Could not sync nutrition edit to gymaiq-app cloud. Updated locally.');
+      }
+    }
+
+    const next = nutritionLogs.map((n) => (n.id === id ? { ...n, ...updatedPayload } : n));
     setNutritionLogs(next);
     writeStoredJson(scopedStorageKey(storageScope, 'nutrition_logs'), next);
   };
@@ -1350,7 +1421,7 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   ) => {
     const mapped: WorkoutSessionExercise[] = (Array.isArray(exercisesInput) ? exercisesInput : []).map((item) => {
       if ('exerciseId' in item) {
-        const catalogMatch = EXERCISES.find((e) => e.id === item.exerciseId);
+        const catalogMatch = resolveExerciseById(item.exerciseId);
         const isHold = isHoldLikeExercise({
           exerciseId: item.exerciseId,
           name: item.name,
@@ -1710,6 +1781,142 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const editWorkoutSession = async (
+    id: string,
+    updates: {
+      title: string;
+      durationMinutes: number;
+      exercises: WorkoutLog['exercises'];
+    }
+  ) => {
+    const existing = workoutHistory.find((w) => w.id === id);
+    if (!existing) return;
+
+    const cleanExercises = (Array.isArray(updates.exercises) ? updates.exercises : [])
+      .filter((ex) => Math.round(Number(ex.setsCompleted) || 0) >= 1)
+      .slice(0, 25)
+      .map((ex) => ({
+        ...ex,
+        setsCompleted: Math.max(1, Math.min(50, Math.round(Number(ex.setsCompleted) || 1))),
+        repsPerSet: Math.max(1, Math.min(200, Math.round(Number(ex.repsPerSet) || 1))),
+        weightKg: Math.max(0, Math.min(1000, Number(ex.weightKg) || 0)),
+      }));
+    if (cleanExercises.length === 0) return;
+
+    const cleanTitle = (updates.title || '').trim().slice(0, 100) || existing.title || 'Workout Session';
+    const cleanDuration = Math.max(1, Math.min(360, Math.round(Number(updates.durationMinutes) || 1)));
+    const totalSets = cleanExercises.reduce((sum, item) => sum + item.setsCompleted, 0);
+    const totalReps = Math.min(
+      2000,
+      Math.max(1, cleanExercises.reduce((sum, item) => sum + item.setsCompleted * item.repsPerSet, 0))
+    );
+    const estimatedCalories = Math.max(15, Math.round(totalSets * 14 + cleanDuration * 4));
+
+    const nextHistory = workoutHistory.map((w) =>
+      w.id === id
+        ? {
+            ...w,
+            title: cleanTitle,
+            durationMinutes: cleanDuration,
+            estimatedCalories,
+            totalSets,
+            totalReps,
+            exercises: cleanExercises,
+          }
+        : w
+    );
+
+    const nextPrsMap = recomputePersonalRecordsFromHistory(nextHistory);
+    const nextStreak = computeStreakDays(nextHistory);
+
+    setWorkoutHistory(nextHistory);
+    setProfile((prev) => {
+      const updated = { ...prev, streakDays: nextStreak, personalRecords: nextPrsMap };
+      if (!firebaseUser) writeStoredJson('gymaiq_guest_profile', updated);
+      return updated;
+    });
+    writeStoredJson(scopedStorageKey(storageScope, 'workout_history'), nextHistory);
+
+    trackGymEvent('Workout Edited', {
+      exerciseCount: cleanExercises.length,
+      durationMinutes: cleanDuration,
+    });
+
+    if (firebaseUser && !id.startsWith('local-')) {
+      try {
+        try {
+          await updateWorkoutSession(firebaseUser.uid, id, {
+            title: cleanTitle,
+            durationMinutes: cleanDuration,
+            estimatedCalories,
+            totalSets,
+            totalReps,
+            exercises: cleanExercises,
+          });
+        } catch (updateErr) {
+          const msg = updateErr instanceof Error ? updateErr.message : '';
+          if (msg.includes('permission-denied') || msg.includes('Missing or insufficient permissions')) {
+            await logWorkoutSession(firebaseUser.uid, {
+              title: cleanTitle,
+              splitType: existing.splitType || 'Custom',
+              location: existing.location || 'Gym',
+              durationMinutes: cleanDuration,
+              estimatedCalories,
+              totalSets,
+              totalReps,
+              targetMuscles:
+                Array.isArray(existing.targetMuscles) && existing.targetMuscles.length > 0
+                  ? existing.targetMuscles
+                  : ['full body'],
+              exercises: cleanExercises,
+              dateStr: existing.dateStr || getTodayDateStr(),
+            });
+            await removeWorkoutSession(firebaseUser.uid, id);
+          } else {
+            throw updateErr;
+          }
+        }
+        await updateUserProfileFields(firebaseUser.uid, {
+          streakDays: nextStreak,
+          personalRecords: nextPrsMap,
+        });
+      } catch {
+        showToast('Could not sync workout edit to gymaiq-app cloud. Kept locally.');
+      }
+    }
+  };
+
+  const deleteWorkoutSession = async (id: string) => {
+    const existing = workoutHistory.find((w) => w.id === id);
+    if (!existing) return;
+
+    const nextHistory = workoutHistory.filter((w) => w.id !== id);
+    const nextPrsMap = recomputePersonalRecordsFromHistory(nextHistory);
+    const nextStreak = computeStreakDays(nextHistory);
+
+    setWorkoutHistory(nextHistory);
+    setProfile((prev) => {
+      const updated = { ...prev, streakDays: nextStreak, personalRecords: nextPrsMap };
+      if (!firebaseUser) writeStoredJson('gymaiq_guest_profile', updated);
+      return updated;
+    });
+    writeStoredJson(scopedStorageKey(storageScope, 'workout_history'), nextHistory);
+
+    trackGymEvent('Workout Deleted');
+
+    if (firebaseUser && !id.startsWith('local-')) {
+      try {
+        await removeWorkoutSession(firebaseUser.uid, id);
+        await updateUserProfileFields(firebaseUser.uid, {
+          streakDays: nextStreak,
+          personalRecords: nextPrsMap,
+        });
+      } catch {
+        showToast('Could not delete workout from gymaiq-app cloud. Removed locally.');
+      }
+    }
+  };
+
   const activeWorkoutPlan =
     workoutPlans[0] ||
     ({
@@ -1743,8 +1950,11 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     arenaSelectedMuscle,
     setArenaSelectedMuscle,
     jumpToMuscleExercises,
+    muscleFilterJumpNonce,
     openGoalLabRequested,
     setOpenGoalLabRequested,
+    openFoodLogRequested,
+    setOpenFoodLogRequested,
     inspectedExercise,
     setInspectedExercise,
     openExerciseDemo,
@@ -1787,8 +1997,11 @@ export const GymProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     getWorkoutCompletionSummary,
     completeActiveWorkout,
     workoutHistory,
+    editWorkoutSession,
+    deleteWorkoutSession,
     nutritionLogs,
     logNutritionEntry,
+    editNutritionEntry,
     deleteNutritionEntry,
     measurements,
     logMeasurement,
@@ -1816,5 +2029,5 @@ export function useGym() {
 }
 
 export function lookupExerciseById(id: string): Exercise | undefined {
-  return EXERCISES.find((e) => e.id === id);
+  return resolveExerciseById(id);
 }

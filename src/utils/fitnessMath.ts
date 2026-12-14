@@ -1,4 +1,4 @@
-import { EXERCISES, MUSCLE_METADATA } from '../data/exercises';
+import { EXERCISES, MUSCLE_METADATA, resolveExerciseById } from '../data/exercises';
 import { FOOD_DATABASE, FoodItem } from '../data/indianFoods';
 import {
   CoachMessage,
@@ -6,6 +6,7 @@ import {
   Exercise,
   ExtraUserPrefs,
   FitnessGoal,
+  FuelDietFilter,
   MuscleId,
   MuscleRegion,
   SmartProgressionHint,
@@ -15,6 +16,7 @@ import {
   WorkoutPlanDay,
   WorkoutSessionExercise,
 } from '../types/gym';
+export type { FuelDietFilter };
 
 export const ELEVEN_MUSCLE_REGIONS: MuscleRegion[] = [
   'Chest',
@@ -130,11 +132,8 @@ export function getExerciseMuscleRegions(ex: Exercise): MuscleRegion[] {
 
 export function matchesMuscleRegion(ex: Exercise, region: MuscleRegion | 'All'): boolean {
   if (region === 'All') return true;
-  // Primary match takes priority, and also includes exercises whose targetMuscle belongs to the region
-  const primaryMatch = getExerciseMuscleRegions({ ...ex, secondaryMuscles: [] }).includes(region);
-  if (primaryMatch) return true;
   if (region === 'Forearms & Grip' && ex.targetMuscle === 'forearms') return true;
-  return getExerciseMuscleRegions(ex).includes(region);
+  return getExerciseMuscleRegions({ ...ex, secondaryMuscles: [] }).includes(region);
 }
 
 export interface MacroTargets {
@@ -236,8 +235,6 @@ export interface DailyFuelSuggestion {
   limitOrSwapTip: string;
 }
 
-export type FuelDietFilter = 'Auto' | 'Vegetarian' | 'Eggetarian' | 'Non-Vegetarian' | 'Vegan';
-
 export function getFuelMealOptions(
   profile: UserProfile,
   extraPrefs?: Partial<ExtraUserPrefs>,
@@ -253,7 +250,8 @@ export function getFuelMealOptions(
     .filter(Boolean);
 
   const isVegan = diet.includes('vegan');
-  const isVeg = !isVegan && diet.includes('veg') && !diet.includes('non');
+  const isJain = diet.includes('jain');
+  const isVeg = !isVegan && !isJain && diet.includes('veg') && !diet.includes('non');
   const isEgg = diet.includes('egg');
 
   const dislikedSet = new Set(extraPrefs?.dislikedFoodIds || []);
@@ -262,6 +260,7 @@ export function getFuelMealOptions(
 
   const compatible = FOOD_DATABASE.filter((f) => {
     if (isVegan && !f.vegan) return false;
+    if (isJain && !f.jain) return false;
     if (isVeg && f.dietType !== 'Vegetarian') return false;
     if (isEgg && f.dietType === 'Non-Vegetarian') return false;
     const itemAllergens = (f.allergens || []).map((a) => a.toLowerCase());
@@ -275,9 +274,9 @@ export function getFuelMealOptions(
     return true;
   });
 
-  // Only exclude disliked meals if at least 1 compatible option remains
+  // Only exclude disliked meals if at least 1 compatible option remains; never leak incompatible diets
   const nonDisliked = compatible.filter((f) => !dislikedSet.has(f.id));
-  const pool = nonDisliked.length > 0 ? nonDisliked : compatible.length > 0 ? compatible : FOOD_DATABASE;
+  const pool = nonDisliked.length > 0 ? nonDisliked : compatible;
 
   const goal = profile?.primaryGoal || 'General fitness';
   const scoreFood = (f: FoodItem): number => {
@@ -328,8 +327,23 @@ export function getDailyFuelSuggestion(
     .filter(Boolean);
 
   const ranked = getFuelMealOptions(profile, extraPrefs, dietOverride);
+  if (ranked.length === 0) {
+    return {
+      hasMacroTargets: hasMacros,
+      targets,
+      foodId: 'none',
+      mealName: 'No matching meals for active filter',
+      servingLabel: 'Adjust allergies or diet filter',
+      proteinG: 0,
+      carbsG: 0,
+      fatsG: 0,
+      calories: 0,
+      dietNote: 'Relax one allergy keyword or switch diet filter to view verified meal options.',
+      limitOrSwapTip: 'Tap Edit Diet in Profile to refine excluded ingredients.',
+    };
+  }
   const safeIdx = ((mealIndex % ranked.length) + ranked.length) % ranked.length;
-  const preferred = ranked[safeIdx] || FOOD_DATABASE[0];
+  const preferred = ranked[safeIdx];
 
   const hasDairyAllergy = allergyTokens.some((t) => ['dairy', 'milk', 'lactose', 'curd', 'paneer'].includes(t));
   const limitOrSwapTip = hasDairyAllergy
@@ -351,6 +365,62 @@ export function getDailyFuelSuggestion(
     dietNote: preferred.notes,
     limitOrSwapTip,
   };
+}
+
+export interface FuelSwapOption {
+  food: FoodItem;
+  optionIndex: number;
+  calories: number;
+  proteinG: number;
+  caloriesDelta: number;
+  proteinDeltaG: number;
+  reason: string;
+}
+
+export function getFuelSwapSuggestions(
+  profile: UserProfile,
+  extraPrefs: Partial<ExtraUserPrefs> | undefined,
+  currentFoodId: string,
+  dietOverride: FuelDietFilter = 'Auto',
+  portionMultiplier = 1
+): FuelSwapOption[] {
+  const ranked = getFuelMealOptions(profile, extraPrefs, dietOverride);
+  if (ranked.length <= 1) return [];
+  const currentFood = ranked.find((f) => f.id === currentFoodId) || ranked[0];
+  const currentKcal = Math.round(currentFood.calories * portionMultiplier);
+  const currentProt = Math.round(currentFood.proteinG * portionMultiplier * 10) / 10;
+
+  return ranked
+    .map((food, optionIndex) => ({ food, optionIndex }))
+    .filter(({ food }) => food.id !== currentFood.id)
+    .slice(0, 3)
+    .map(({ food, optionIndex }) => {
+      const calories = Math.round(food.calories * portionMultiplier);
+      const proteinG = Math.round(food.proteinG * portionMultiplier * 10) / 10;
+      const caloriesDelta = calories - currentKcal;
+      const proteinDeltaG = Math.round((proteinG - currentProt) * 10) / 10;
+
+      let reason = 'Balanced macro swap';
+      if (proteinDeltaG >= 4) {
+        reason = `+${Math.round(proteinDeltaG)}g protein swap`;
+      } else if (caloriesDelta <= -60) {
+        reason = `Lighter (-${Math.abs(caloriesDelta)} kcal)`;
+      } else if (food.vegan && !currentFood.vegan) {
+        reason = 'Dairy-free vegan swap';
+      } else if (food.jain) {
+        reason = 'Jain-compatible swap';
+      }
+
+      return {
+        food,
+        optionIndex,
+        calories,
+        proteinG,
+        caloriesDelta,
+        proteinDeltaG,
+        reason,
+      };
+    });
 }
 
 export interface RecentlyTrainedMuscleSummary {
@@ -405,6 +475,30 @@ export function computeStreakDays(workouts: WorkoutLog[] = []): number {
     offset += 1;
   }
   return streak;
+}
+
+export function recomputePersonalRecordsFromHistory(
+  logs: WorkoutLog[]
+): UserProfile['personalRecords'] {
+  const nextPrs: UserProfile['personalRecords'] = {};
+  for (const w of Array.isArray(logs) ? logs : []) {
+    const dateStr = w.dateStr || getTodayDateStr();
+    for (const ex of Array.isArray(w.exercises) ? w.exercises : []) {
+      if (!ex?.exerciseId) continue;
+      const weightKg = Math.max(0, Number(ex.weightKg) || 0);
+      const reps = Math.max(0, Math.round(Number(ex.repsPerSet) || 0));
+      const existing = nextPrs[ex.exerciseId];
+      const isBetter =
+        !existing ||
+        weightKg > existing.weightKg ||
+        (weightKg === existing.weightKg && reps > existing.reps) ||
+        (weightKg === existing.weightKg && reps === existing.reps && dateStr > existing.dateStr);
+      if (isBetter) {
+        nextPrs[ex.exerciseId] = { weightKg, reps, dateStr };
+      }
+    }
+  }
+  return nextPrs;
 }
 
 export function isZeroEquipmentExercise(ex: Exercise): boolean {
@@ -788,19 +882,28 @@ export function buildGoalWorkoutPlan(params: {
 }
 
 export function setSingleDayWorkoutPlan(
-  currentPlan: WorkoutPlan,
+  currentPlan: WorkoutPlan | null | undefined,
   dayLabel: string,
   focus: string,
   exerciseIds: string[],
   durationMinutes = 30
 ): Omit<WorkoutPlan, 'userId' | 'createdAt' | 'updatedAt'> {
-  const safeSchedule = Array.isArray(currentPlan?.schedule) ? currentPlan.schedule : [];
+  const baseSchedule =
+    Array.isArray(currentPlan?.schedule) && currentPlan.schedule.length > 0
+      ? currentPlan.schedule
+      : WEEK_DAYS.map((d) => ({
+          dayLabel: d,
+          focus: 'Active Recovery & Walk',
+          isRest: true,
+          exerciseIds: [],
+          durationMinutes: 20,
+        }));
   return {
     title: currentPlan?.title || 'Custom Training Split',
     splitType: currentPlan?.splitType || 'Custom',
     daysPerWeek: currentPlan?.daysPerWeek || 4,
     active: true,
-    schedule: safeSchedule.map((d) =>
+    schedule: baseSchedule.map((d) =>
       d.dayLabel === dayLabel
         ? {
             dayLabel,
@@ -900,7 +1003,14 @@ export function generateQuickDurationWorkout(params: {
   experience: DifficultyLevel;
   targetFocus?: MuscleRegion | 'Full Body';
   recentExerciseIds?: string[];
-}): { title: string; exercises: WorkoutSessionExercise[]; estimatedCalories: number; estimatedMinutes: number } {
+  seed?: number;
+}): {
+  title: string;
+  exercises: WorkoutSessionExercise[];
+  estimatedCalories: number;
+  estimatedMinutes: number;
+  sparsePool: boolean;
+} {
   const {
     minutes,
     location,
@@ -909,6 +1019,7 @@ export function generateQuickDurationWorkout(params: {
     experience,
     targetFocus = 'Full Body',
     recentExerciseIds = [],
+    seed = 0,
   } = params;
   const targetCount = minutes <= 10 ? 2 : minutes <= 20 ? 3 : minutes <= 30 ? 4 : minutes <= 40 ? 5 : 6;
   const recentSet = new Set(recentExerciseIds);
@@ -925,16 +1036,17 @@ export function generateQuickDurationWorkout(params: {
     pool.length >= targetCount
       ? pool
       : pool.concat(broadPool.filter((b) => !pool.some((p) => p.id === b.id)));
+  const sparsePool = combined.length < targetCount;
 
-  // Deprioritize exercises completed in the last 1-2 sessions to avoid stale repetition
-  const source = combined
-    .filter((ex) => !recentSet.has(ex.id))
-    .concat(combined.filter((ex) => recentSet.has(ex.id)));
+  // Deprioritize recently used exercises and rotate deterministically when seed > 0 (Regenerate)
+  const freshPool = combined.filter((ex) => !recentSet.has(ex.id));
+  const usedPool = combined.filter((ex) => recentSet.has(ex.id));
+  const ordered = freshPool.concat(usedPool);
+  const rotateBy = ordered.length > 1 ? ((seed % ordered.length) + ordered.length) % ordered.length : 0;
+  const source = rotateBy > 0 ? ordered.slice(rotateBy).concat(ordered.slice(0, rotateBy)) : ordered;
 
   const picked: Exercise[] = [];
   if (targetFocus === 'Full Body') {
-    // Balance compound movement patterns across Full Body slots:
-    // 1. Squat / Quads / Full Body, 2. Upper Push, 3. Upper Pull, 4. Posterior / Glutes / Hamstrings, 5. Core / Arms
     const fullBodySlots: Array<(ex: Exercise) => boolean> = [
       (ex) => ex.bodyPart === 'Legs' && ex.targetMuscle === 'quadriceps',
       (ex) => ex.bodyPart === 'Chest' || ex.bodyPart === 'Shoulders',
@@ -1021,6 +1133,7 @@ export function generateQuickDurationWorkout(params: {
     exercises,
     estimatedMinutes: est,
     estimatedCalories: Math.round(est * (goal === 'Lose body fat' ? 8.2 : 6.8)),
+    sparsePool,
   };
 }
 
@@ -1032,7 +1145,7 @@ export function getSmartProgressionHint(
 ): SmartProgressionHint | null {
   const safeWorkouts = Array.isArray(workoutHistory) ? workoutHistory : [];
   const safePrs = personalRecords && typeof personalRecords === 'object' ? personalRecords : {};
-  const catalogMatch = EXERCISES.find((e) => e.id === exerciseId);
+  const catalogMatch = resolveExerciseById(exerciseId);
 
   for (const w of safeWorkouts) {
     const match = Array.isArray(w?.exercises) ? w.exercises.find((e) => e.exerciseId === exerciseId) : undefined;
@@ -1147,7 +1260,7 @@ export function buildOfflineDatabaseCoachResponse(
       experience: profile.experienceLevel,
     });
     chosen = quick.exercises
-      .map((item) => EXERCISES.find((e) => e.id === item.exerciseId))
+      .map((item) => resolveExerciseById(item.exerciseId))
       .filter((e): e is Exercise => Boolean(e));
   }
 
@@ -1339,7 +1452,7 @@ export function computeCoachArenaInsight(params: {
     const loc = profile.trainingLocation === 'Home' ? 'at home' : 'in your setup';
     return {
       headline: 'Start your baseline session',
-      body: `Pick a 10–30 minute routine tailored to ${profile.primaryGoal.toLowerCase()} ${loc} to unlock recovery tracking.`,
+      body: `Pick a 10–30 minute routine tailored to ${profile.primaryGoal.toLowerCase()} ${loc} to start building streaks, weekly momentum, and personal records.`,
       ctaLabel: 'Ask AI Coach',
     };
   }
@@ -1407,7 +1520,7 @@ export function computeMuscleDistribution(
     const sessionRegions = new Set<string>();
     const exercises = Array.isArray(w?.exercises) ? w.exercises : [];
     for (const ex of exercises) {
-      const cat = EXERCISES.find((e) => e.id === ex.exerciseId);
+      const cat = resolveExerciseById(ex.exerciseId);
       const region = cat?.bodyPart || 'Full Body';
       const entry = counts.get(region) || { sets: 0, sessions: 0 };
       entry.sets += Math.max(1, ex.setsCompleted || 1);
@@ -1451,7 +1564,7 @@ export function computePersonalRecordsList(
   const safePrs = profilePrs && typeof profilePrs === 'object' ? profilePrs : {};
 
   for (const [exerciseId, pr] of Object.entries(safePrs)) {
-    const cat = EXERCISES.find((e) => e.id === exerciseId);
+    const cat = resolveExerciseById(exerciseId);
     if (!pr || typeof pr.reps !== 'number') continue;
     merged.set(exerciseId, {
       exerciseId,
@@ -1465,7 +1578,7 @@ export function computePersonalRecordsList(
 
   for (const w of Array.isArray(workouts) ? workouts : []) {
     for (const ex of Array.isArray(w?.exercises) ? w.exercises : []) {
-      const cat = EXERCISES.find((e) => e.id === ex.exerciseId);
+      const cat = resolveExerciseById(ex.exerciseId);
       const weight = Math.max(0, ex.weightKg || 0);
       const reps = Math.max(1, ex.repsPerSet || 1);
       const existing = merged.get(ex.exerciseId);
@@ -1500,7 +1613,8 @@ export interface DailyChallengeInfo {
 
 export function computeDailyChallenge(
   workouts: WorkoutLog[] = [],
-  nutritionLogs: Array<{ dateStr: string; waterMl?: number }> = []
+  nutritionLogs: Array<{ dateStr: string; waterMl?: number }> = [],
+  waterTargetMl = 2000
 ): DailyChallengeInfo {
   const todayStr = getTodayDateStr();
   const safeWorkouts = Array.isArray(workouts) ? workouts : [];
@@ -1537,10 +1651,11 @@ export function computeDailyChallenge(
       unit: 'min',
     };
   }
-  const targetWater = 2000;
+  const targetWater = Math.max(1500, Math.round(waterTargetMl || 2000));
+  const targetLiters = (targetWater / 1000).toFixed(1);
   return {
-    title: '2.0 L Daily Hydration Target',
-    subtitle: 'Log 2,000 ml water alongside your training today.',
+    title: `${targetLiters} L Daily Hydration Target`,
+    subtitle: `Log ${targetWater.toLocaleString()} ml water alongside your training today.`,
     progress: Math.min(targetWater, todayWater),
     target: targetWater,
     completed: todayWater >= targetWater,

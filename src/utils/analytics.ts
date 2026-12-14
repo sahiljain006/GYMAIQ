@@ -4,11 +4,19 @@ export type GymAnalyticsEvent =
   | 'Section Viewed'
   | 'Workout Started'
   | 'Workout Completed'
+  | 'Workout Edited'
+  | 'Workout Deleted'
+  | 'Quick Workout Generated'
+  | 'Routine Saved'
   | 'Exercise Viewed'
   | 'AI Coach Used'
   | 'Equipment Scan Completed'
+  | 'Nutrition Swap Used'
+  | 'Food Logged'
+  | 'Water Logged'
   | 'Progress Shared'
-  | 'Sign In Completed';
+  | 'Sign In Completed'
+  | 'Account Created';
 
 type SafePropValue = string | number | boolean;
 

@@ -228,7 +228,16 @@ service cloud.firestore {
           && isValidWorkoutLog(incoming(), userId)
           && incoming().createdAt == request.time
           && exists(/databases/$(database)/documents/users/$(userId));
-        allow update: if false;
+        allow update: if isValidId(userId)
+          && isValidId(workoutId)
+          && isOwner(userId)
+          && isValidWorkoutLog(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'durationMinutes', 'estimatedCalories',
+            'totalSets', 'totalReps', 'exercises'
+          ]);
         allow delete: if isValidId(userId) && isValidId(workoutId) && isOwner(userId);
       }
 

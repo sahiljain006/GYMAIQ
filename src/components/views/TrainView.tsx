@@ -9,6 +9,8 @@ import {
   computeWorkoutLogVolumeKg,
   ELEVEN_MUSCLE_REGIONS,
   estimateSetDurationSeconds,
+  estimateWorkoutDurationMinutes,
+  filterExercisesByContext,
   formatExercisePrescription,
   generateQuickDurationWorkout,
   getSmartProgressionHint,
@@ -16,7 +18,9 @@ import {
   isZeroEquipmentExercise,
   matchesEquipmentRequirements,
   matchesMuscleRegion,
+  setSingleDayWorkoutPlan,
 } from '../../utils/fitnessMath';
+import { trackGymEvent } from '../../utils/analytics';
 import {
   COMPLETION_GREETING,
   playTimerBeep,
@@ -26,6 +30,7 @@ import {
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowLeftRight,
   Award,
   Bookmark,
   Camera,
@@ -42,6 +47,7 @@ import {
   Pause,
   Play,
   Plus,
+  RefreshCw,
   RotateCcw,
   Search,
   Share2,
@@ -100,6 +106,36 @@ const EQUIPMENT_GROUPS: Array<{ label: string; items: string[]; isCardio?: boole
 
 const CARDIO_EQUIPMENT_ITEMS = new Set(['Treadmill', 'Stationary Bike', 'Rowing Machine']);
 
+const SEARCH_TERM_SYNONYMS: Record<string, string[]> = {
+  rdl: ['romanian deadlift', 'hamstrings', 'hinge'],
+  ohp: ['overhead press', 'shoulder press', 'front_deltoids'],
+  db: ['dumbbell', 'dumbbells'],
+  bb: ['barbell'],
+  kb: ['kettlebell', 'kettlebells'],
+  lat: ['lats', 'pulldown', 'pull-up', 'row'],
+  lats: ['lats', 'pulldown', 'pull-up', 'row'],
+  bi: ['biceps', 'curl'],
+  bis: ['biceps', 'curl'],
+  tri: ['triceps', 'pushdown', 'dip', 'skull crusher'],
+  tris: ['triceps', 'pushdown', 'dip', 'skull crusher'],
+  pec: ['chest', 'upper_chest', 'lower_chest', 'press', 'fly'],
+  pecs: ['chest', 'upper_chest', 'lower_chest', 'press', 'fly'],
+  delt: ['shoulders', 'front_deltoids', 'side_deltoids', 'rear_deltoids', 'raise'],
+  delts: ['shoulders', 'front_deltoids', 'side_deltoids', 'rear_deltoids', 'raise'],
+  quad: ['quadriceps', 'squat', 'lunge', 'leg press'],
+  quads: ['quadriceps', 'squat', 'lunge', 'leg press'],
+  ham: ['hamstrings', 'romanian deadlift', 'deadlift'],
+  hams: ['hamstrings', 'romanian deadlift', 'deadlift'],
+  glute: ['glutes', 'hip thrust', 'glute bridge', 'lunge'],
+  glutes: ['glutes', 'hip thrust', 'glute bridge', 'lunge'],
+  ab: ['abs', 'obliques', 'plank', 'crunch', 'core'],
+  abs: ['abs', 'obliques', 'plank', 'crunch', 'core'],
+  core: ['abs', 'obliques', 'plank', 'crunch'],
+  calf: ['calves', 'calf raise'],
+  calves: ['calves', 'calf raise'],
+  bw: ['bodyweight', 'no equipment'],
+};
+
 interface WakeLockSentinelLike {
   release: () => Promise<void>;
 }
@@ -116,6 +152,7 @@ export const TrainView: React.FC = () => {
     setTrainLocation,
     selectedMuscleRegion,
     setSelectedMuscleRegion,
+    muscleFilterJumpNonce,
     inspectedExercise,
     trainScrollTopRef,
     registerBackDismissHandler,
@@ -133,6 +170,8 @@ export const TrainView: React.FC = () => {
     coachGender,
     workoutHistory,
     recentlyViewedExerciseIds,
+    activeWorkoutPlan,
+    applyCustomPlan,
     openCoachWithPrompt,
     setActiveSection,
     showToast,
@@ -149,6 +188,11 @@ export const TrainView: React.FC = () => {
   // Quick Train builder state (10 | 20 | 30 | 40 min)
   const [quickMinutes, setQuickMinutes] = useState<10 | 20 | 30 | 40>(20);
   const [quickFocus, setQuickFocus] = useState<MuscleRegion | 'Full Body'>('Full Body');
+  const [quickSeed, setQuickSeed] = useState<number>(0);
+  const [quickCustomExercises, setQuickCustomExercises] = useState<
+    ReturnType<typeof generateQuickDurationWorkout>['exercises'] | null
+  >(null);
+  const [savingQuickRoutine, setSavingQuickRoutine] = useState(false);
 
   // Live Workout clocks derived from persistent ActiveWorkoutSession timestamps
   const [elapsedSec, setElapsedSec] = useState<number>(0);
@@ -177,6 +221,20 @@ export const TrainView: React.FC = () => {
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
 
   const prevInspectedRef = useRef(inspectedExercise);
+  const exerciseResultsAnchorRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (muscleFilterJumpNonce === 0) return;
+    setSearchQuery('');
+    setDifficultyFilter('All');
+    setLibraryScope('all');
+    setFiltersOpen(false);
+    setVisibleCount(24);
+    const id = window.setTimeout(() => {
+      exerciseResultsAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+    return () => window.clearTimeout(id);
+  }, [muscleFilterJumpNonce]);
 
   // Save/restore scroll position across exercise inspect modal
   useEffect(() => {
@@ -367,18 +425,33 @@ export const TrainView: React.FC = () => {
 
   const filteredExercises = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
     const list = EXERCISES.filter((ex) => {
       if (libraryScope === 'saved' && !savedIdsSet.has(ex.id)) return false;
       if (libraryScope === 'recent' && !recentRankMap.has(ex.id)) return false;
       if (!matchesEquipmentRequirements(ex, activeStrengthGear, trainLocation)) return false;
       if (selectedMuscleRegion !== 'All' && !matchesMuscleRegion(ex, selectedMuscleRegion)) return false;
       if (difficultyFilter !== 'All' && ex.difficulty !== difficultyFilter) return false;
-      if (!q) return true;
-      return (
-        ex.name.toLowerCase().includes(q) ||
-        ex.bodyPart.toLowerCase().includes(q) ||
-        ex.equipment.some((eq) => eq.toLowerCase().includes(q))
-      );
+      if (tokens.length === 0) return true;
+      const searchable = [
+        ex.name,
+        ex.bodyPart,
+        ex.targetMuscle,
+        ex.targetMuscle.replace(/_/g, ' '),
+        ex.movementPattern || '',
+        ex.category || '',
+        ex.variationFamily || '',
+        ...ex.equipment,
+        ...(ex.variations || []).map((v) => `${v.name} ${v.equipment || ''}`),
+      ]
+        .join(' ')
+        .toLowerCase();
+
+      return tokens.every((token) => {
+        if (searchable.includes(token)) return true;
+        const synonyms = SEARCH_TERM_SYNONYMS[token];
+        return Boolean(synonyms && synonyms.some((syn) => searchable.includes(syn)));
+      });
     });
     if (libraryScope === 'recent') {
       return [...list].sort((a, b) => (recentRankMap.get(a.id) ?? 999) - (recentRankMap.get(b.id) ?? 999));
@@ -415,6 +488,10 @@ export const TrainView: React.FC = () => {
     setVisibleCount(24);
   }, [trainLocation, libraryScope, selectedMuscleRegion, difficultyFilter, searchQuery, activeStrengthGear]);
 
+  useEffect(() => {
+    setQuickCustomExercises(null);
+  }, [quickMinutes, quickFocus, trainLocation, activeStrengthGear, quickSeed]);
+
   const quickWorkoutPreview = useMemo(
     () =>
       generateQuickDurationWorkout({
@@ -425,9 +502,120 @@ export const TrainView: React.FC = () => {
         experience: profile.experienceLevel,
         targetFocus: quickFocus,
         recentExerciseIds: recentQuickIds,
+        seed: quickSeed,
       }),
-    [quickMinutes, quickFocus, trainLocation, activeStrengthGear, profile.primaryGoal, profile.experienceLevel, recentQuickIds]
+    [
+      quickMinutes,
+      quickFocus,
+      trainLocation,
+      activeStrengthGear,
+      profile.primaryGoal,
+      profile.experienceLevel,
+      recentQuickIds,
+      quickSeed,
+    ]
   );
+
+  const displayedQuickExercises = useMemo(
+    () =>
+      quickCustomExercises ??
+      (Array.isArray(quickWorkoutPreview.exercises) ? quickWorkoutPreview.exercises : []),
+    [quickCustomExercises, quickWorkoutPreview.exercises]
+  );
+
+  const displayedQuickMinutes = useMemo(
+    () =>
+      quickCustomExercises
+        ? estimateWorkoutDurationMinutes(displayedQuickExercises)
+        : quickWorkoutPreview.estimatedMinutes,
+    [quickCustomExercises, displayedQuickExercises, quickWorkoutPreview.estimatedMinutes]
+  );
+
+  const handleRegenerateQuickWorkout = () => {
+    setQuickSeed((s) => s + 1);
+    trackGymEvent('Quick Workout Generated', {
+      minutes: quickMinutes,
+      focus: quickFocus,
+      location: trainLocation,
+      regenerated: true,
+    });
+  };
+
+  const handleSwapQuickExercise = (swapIdx: number) => {
+    const currentList = displayedQuickExercises;
+    const currentItem = currentList[swapIdx];
+    if (!currentItem) return;
+
+    const usedIds = new Set(currentList.map((e) => e.exerciseId));
+    const focusCandidates = filterExercisesByContext({
+      region: quickFocus === 'Full Body' ? 'All' : quickFocus,
+      location: trainLocation,
+      equipment: activeStrengthGear,
+      experience: profile.experienceLevel,
+    }).filter((ex) => !usedIds.has(ex.id));
+
+    const broadCandidates =
+      focusCandidates.length > 0
+        ? focusCandidates
+        : filterExercisesByContext({
+            location: trainLocation,
+            equipment: activeStrengthGear,
+            experience: profile.experienceLevel,
+          }).filter((ex) => !usedIds.has(ex.id));
+
+    if (broadCandidates.length === 0) {
+      showToast('No other exercises match your current equipment filter.');
+      return;
+    }
+
+    const replacement = broadCandidates[0];
+    const isHold = isHoldLikeExercise(replacement);
+    const updatedList = currentList.map((item, idx) =>
+      idx === swapIdx
+        ? {
+            exerciseId: replacement.id,
+            name: replacement.name,
+            sets: item.sets || replacement.defaultSets || 3,
+            reps: isHold ? replacement.defaultReps : item.reps || replacement.defaultReps || 10,
+            restSeconds: item.restSeconds || replacement.restSeconds || 45,
+            completedSets: 0,
+            weightKg: isZeroEquipmentExercise(replacement) ? 0 : item.weightKg || 12,
+            targetMuscle: replacement.targetMuscle,
+            movementType: isHold ? ('hold' as const) : ('reps' as const),
+            durationSeconds: isHold ? replacement.defaultReps : undefined,
+            isHoldExercise: isHold,
+          }
+        : item
+    );
+    setQuickCustomExercises(updatedList);
+    showToast(`Swapped to ${replacement.name}`);
+  };
+
+  const handleSaveQuickRoutine = async () => {
+    if (savingQuickRoutine || displayedQuickExercises.length === 0) return;
+    setSavingQuickRoutine(true);
+    try {
+      const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const todayLabel = dayLabels[new Date().getDay()] || 'Mon';
+      const updatedPlan = setSingleDayWorkoutPlan(
+        activeWorkoutPlan,
+        todayLabel,
+        quickWorkoutPreview.title,
+        displayedQuickExercises.map((e) => e.exerciseId),
+        displayedQuickMinutes
+      );
+      await applyCustomPlan(updatedPlan);
+      trackGymEvent('Routine Saved', {
+        source: 'quick_train',
+        minutes: quickMinutes,
+        focus: quickFocus,
+        location: trainLocation,
+      });
+      showToast(`Saved "${quickWorkoutPreview.title}" to your ${todayLabel} plan.`);
+    } finally {
+      setSavingQuickRoutine(false);
+    }
+  };
 
   const liveExercises = Array.isArray(activeWorkout?.exercises) ? activeWorkout.exercises : [];
   const currentIndex = activeWorkout
@@ -967,7 +1155,10 @@ export const TrainView: React.FC = () => {
           )}
 
           {/* Exercise Count + Vertical Exercise List */}
-          <div className="flex items-center justify-between px-1 text-xs text-[#475569] dark:text-[#94A3B8]">
+          <div
+            ref={exerciseResultsAnchorRef}
+            className="scroll-mt-20 flex items-center justify-between px-1 text-xs text-[#475569] dark:text-[#94A3B8]"
+          >
             <span>
               Showing{' '}
               <strong className="text-[#0B0F17] dark:text-[#F4F7FA]">
@@ -1073,27 +1264,49 @@ export const TrainView: React.FC = () => {
                 {quickWorkoutPreview.title}
               </h2>
               <p className="text-xs text-[#475569] dark:text-[#94A3B8] font-mono-tabular">
-                ~{quickWorkoutPreview.estimatedMinutes} min · {quickWorkoutPreview.exercises.length}{' '}
-                {quickWorkoutPreview.exercises.length === 1 ? 'exercise' : 'exercises'} · ~
+                ~{displayedQuickMinutes} min · {displayedQuickExercises.length}{' '}
+                {displayedQuickExercises.length === 1 ? 'exercise' : 'exercises'} · ~
                 {quickWorkoutPreview.estimatedCalories} kcal est. · {trainLocation}
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() =>
-                startQuickWorkout(
-                  quickWorkoutPreview.exercises,
-                  quickWorkoutPreview.title,
-                  trainLocation,
-                  quickFocus
-                )
-              }
-              className="w-full sm:w-auto min-h-[48px] px-5 py-2.5 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Play className="w-4 h-4 fill-current" />
-              <span>Start Workout</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={handleRegenerateQuickWorkout}
+                className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 hover:border-[#22D3EE] text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-[#22D3EE]" />
+                <span>Regenerate</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleSaveQuickRoutine()}
+                disabled={savingQuickRoutine || displayedQuickExercises.length === 0}
+                className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 hover:border-[#C6F432] text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Bookmark className="w-3.5 h-3.5 text-[#3f6212] dark:text-[#C6F432]" />
+                <span>{savingQuickRoutine ? 'Saving...' : 'Save Routine'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  startQuickWorkout(
+                    displayedQuickExercises,
+                    quickWorkoutPreview.title,
+                    trainLocation,
+                    quickFocus
+                  )
+                }
+                disabled={displayedQuickExercises.length === 0}
+                className="flex-1 sm:flex-none min-h-[48px] px-5 py-2.5 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>Start Workout</span>
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17]">
@@ -1152,17 +1365,45 @@ export const TrainView: React.FC = () => {
             </div>
           </div>
 
+          {quickWorkoutPreview.sparsePool && (
+            <div className="p-3 rounded-2xl bg-[#FF9F43]/10 border border-[#FF9F43]/30 text-xs text-[#9a3412] dark:text-[#FF9F43] font-semibold">
+              Limited compatible equipment selected — showing all matching {trainLocation.toLowerCase()} movements without adding unavailable gear.
+            </div>
+          )}
+
           <div className="space-y-2.5 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
-            {(Array.isArray(quickWorkoutPreview.exercises) ? quickWorkoutPreview.exercises : []).map((item) => {
+            {displayedQuickExercises.map((item, idx) => {
               const ex = lookupExerciseById(item.exerciseId);
               if (!ex) return null;
               return (
-                <ExercisePanelCard
-                  key={`quick-${ex.id}`}
-                  exercise={ex}
-                  variant="row"
-                  bodyweightOnly={trainLocation === 'Home'}
-                />
+                <div key={`quick-${ex.id}-${idx}`} className="space-y-1.5">
+                  <ExercisePanelCard
+                    exercise={ex}
+                    variant="row"
+                    bodyweightOnly={trainLocation === 'Home'}
+                  />
+                  <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/[0.06] dark:border-white/[0.06] text-xs">
+                    <span className="font-mono-tabular font-bold text-[#475569] dark:text-[#94A3B8]">
+                      {formatExercisePrescription({
+                        exerciseId: item.exerciseId,
+                        name: item.name,
+                        sets: item.sets,
+                        reps: item.reps,
+                        durationSeconds: item.durationSeconds,
+                        movementType: item.movementType,
+                        isHoldExercise: item.isHoldExercise ?? ex.isHoldExercise,
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleSwapQuickExercise(idx)}
+                      className="min-h-[34px] px-2.5 rounded-lg bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/10 hover:border-[#22D3EE] text-[11px] font-extrabold flex items-center gap-1 cursor-pointer"
+                    >
+                      <ArrowLeftRight className="w-3 h-3 text-[#22D3EE]" />
+                      <span>Swap</span>
+                    </button>
+                  </div>
+                </div>
               );
             })}
           </div>

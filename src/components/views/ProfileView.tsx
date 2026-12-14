@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useGym } from '../../context/GymContext';
 import { FOOD_DATABASE, FoodItem } from '../../data/indianFoods';
 import {
@@ -99,7 +99,10 @@ export const ProfileView: React.FC = () => {
     measurements,
     nutritionLogs,
     logNutritionEntry,
+    editNutritionEntry,
     deleteNutritionEntry,
+    openFoodLogRequested,
+    setOpenFoodLogRequested,
     registerBackDismissHandler,
     showToast,
     extraPrefs,
@@ -142,12 +145,18 @@ export const ProfileView: React.FC = () => {
   );
   const [allergies, setAllergies] = useState(profile?.allergies || '');
   const [showFoodLogger, setShowFoodLogger] = useState(false);
-  const [dietFilter, setDietFilter] = useState<'All' | 'Vegetarian' | 'Eggetarian' | 'Non-Vegetarian' | 'Vegan'>('All');
+  const [dietFilter, setDietFilter] = useState<'All' | 'Vegetarian' | 'Jain' | 'Eggetarian' | 'Non-Vegetarian' | 'Vegan'>('All');
   const [foodSearch, setFoodSearch] = useState('');
   const [mealSlot, setMealSlot] = useState<NutritionLog['mealType']>('Lunch');
   const [aiMealsLoading, setAiMealsLoading] = useState(false);
   const [aiMealPlan, setAiMealPlan] = useState<{ summary: string; meals: CoachMealItem[] } | null>(null);
   const [aiMealError, setAiMealError] = useState<string | null>(null);
+  const [confirmDeleteEntryId, setConfirmDeleteEntryId] = useState<string | null>(null);
+  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
+  const [editEntryMultiplier, setEditEntryMultiplier] = useState<number>(1);
+  const [editEntryMealType, setEditEntryMealType] = useState<NutritionLog['mealType']>('Lunch');
+  const foodLoggerAnchorRef = useRef<HTMLDivElement | null>(null);
+  const nutritionLockRef = useRef(false);
 
   // Group 3: Account edit state
   const [editingAccount, setEditingAccount] = useState(false);
@@ -182,6 +191,16 @@ export const ProfileView: React.FC = () => {
       setDisplayName(profile?.displayName || 'Athlete');
     }
   }, [editingAccount, profile?.displayName]);
+
+  useEffect(() => {
+    if (!openFoodLogRequested) return;
+    setShowFoodLogger(true);
+    setOpenFoodLogRequested(false);
+    const id = window.setTimeout(() => {
+      foodLoggerAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+    return () => window.clearTimeout(id);
+  }, [openFoodLogRequested, setOpenFoodLogRequested]);
 
   useEffect(() => {
     return registerBackDismissHandler('profile-signout-modal', () => {
@@ -229,6 +248,8 @@ export const ProfileView: React.FC = () => {
     return (Array.isArray(FOOD_DATABASE) ? FOOD_DATABASE : []).filter((f) => {
       if (dietFilter === 'Vegan') {
         if (!f.vegan) return false;
+      } else if (dietFilter === 'Jain') {
+        if (!f.jain) return false;
       } else if (dietFilter !== 'All' && f.dietType !== dietFilter) {
         return false;
       }
@@ -314,32 +335,67 @@ export const ProfileView: React.FC = () => {
   };
 
   const handleLogFood = async (food: FoodItem) => {
-    await logNutritionEntry({
-      dateStr: todayStr,
-      mealType: mealSlot,
-      foodName: food.name,
-      servingLabel: food.servingSize,
-      calories: food.calories,
-      proteinG: food.proteinG,
-      carbsG: food.carbsG,
-      fatsG: food.fatsG,
-      waterMl: 0,
-    });
-    showToast(`Logged ${food.name}`);
+    if (nutritionLockRef.current) return;
+    nutritionLockRef.current = true;
+    try {
+      await logNutritionEntry({
+        dateStr: todayStr,
+        mealType: mealSlot,
+        foodName: food.name,
+        servingLabel: food.servingSize,
+        calories: food.calories,
+        proteinG: food.proteinG,
+        carbsG: food.carbsG,
+        fatsG: food.fatsG,
+        waterMl: 0,
+      });
+      showToast(`Logged ${food.name}`);
+    } finally {
+      nutritionLockRef.current = false;
+    }
   };
 
   const handleLogWater = async (ml: number) => {
-    await logNutritionEntry({
-      dateStr: todayStr,
-      mealType: 'Hydration',
-      foodName: `Water (${ml}ml)`,
-      calories: 0,
-      proteinG: 0,
-      carbsG: 0,
-      fatsG: 0,
-      waterMl: ml,
-    });
-    showToast(`Added ${ml}ml water`);
+    if (nutritionLockRef.current) return;
+    nutritionLockRef.current = true;
+    try {
+      await logNutritionEntry({
+        dateStr: todayStr,
+        mealType: 'Hydration',
+        foodName: `Water (${ml}ml)`,
+        calories: 0,
+        proteinG: 0,
+        carbsG: 0,
+        fatsG: 0,
+        waterMl: ml,
+      });
+      showToast(`Added ${ml}ml water`);
+    } finally {
+      nutritionLockRef.current = false;
+    }
+  };
+
+  const handleApplyEntryEdit = async (entry: NutritionLog) => {
+    if (!entry.id || nutritionLockRef.current) return;
+    nutritionLockRef.current = true;
+    try {
+      const mult = Math.max(0.5, Math.min(3, editEntryMultiplier));
+      const isHydration = (entry.waterMl || 0) > 0 && (entry.calories || 0) === 0;
+      const newWater = isHydration ? Math.round((entry.waterMl || 250) * mult) : entry.waterMl || 0;
+      await editNutritionEntry(entry.id, {
+        mealType: isHydration ? 'Hydration' : editEntryMealType,
+        foodName: isHydration ? `Water (${newWater}ml)` : entry.foodName,
+        calories: Math.round((entry.calories || 0) * mult),
+        proteinG: Math.round((entry.proteinG || 0) * mult * 10) / 10,
+        carbsG: Math.round((entry.carbsG || 0) * mult * 10) / 10,
+        fatsG: Math.round((entry.fatsG || 0) * mult * 10) / 10,
+        waterMl: newWater,
+      });
+      setEditingEntryId(null);
+      showToast('Fuel entry updated.');
+    } finally {
+      nutritionLockRef.current = false;
+    }
   };
 
   const handleGenerateAiMealPlan = async () => {
@@ -349,16 +405,17 @@ export const ProfileView: React.FC = () => {
       const prefLower = (profile.dietaryPreference || '').toLowerCase();
       const mappedDietType = prefLower.includes('vegan')
         ? 'Vegan'
-        : prefLower.includes('veg') && !prefLower.includes('non')
+        : prefLower.includes('jain') || (prefLower.includes('veg') && !prefLower.includes('non'))
           ? 'Vegetarian'
           : 'Balanced';
+      const jainNote = prefLower.includes('jain') ? ' (Strict Jain: no onion, garlic, or root vegetables)' : '';
       const res = await requestAiMealPlan({
         dietType: mappedDietType,
         budgetMode: true,
         calorieTarget: targets?.calories ?? 2200,
         proteinTargetG: targets?.proteinG ?? 120,
         allergies: profile.allergies,
-        query: `Daily meal plan for ${profile.primaryGoal}`,
+        query: `Daily meal plan for ${profile.primaryGoal}${jainNote}`,
       });
       setAiMealPlan({
         summary: res.summary || 'Custom daily nutrition targets',
@@ -768,6 +825,7 @@ export const ProfileView: React.FC = () => {
               >
                 <option value="Balanced High-Protein">Balanced High-Protein</option>
                 <option value="Vegetarian">Vegetarian</option>
+                <option value="Jain">Jain (No Onion / Garlic / Root Veg)</option>
                 <option value="Eggetarian">Eggetarian</option>
                 <option value="Non-Vegetarian">Non-Vegetarian</option>
                 <option value="Vegan">Vegan</option>
@@ -797,16 +855,18 @@ export const ProfileView: React.FC = () => {
         )}
 
         {/* Expandable Daily Food & Water Log */}
-        <button
-          type="button"
-          onClick={() => setShowFoodLogger((v) => !v)}
-          className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-extrabold flex items-center justify-between cursor-pointer"
-        >
-          <span className="truncate">
-            Today&apos;s Fuel Log ({Math.round(todayTotals.calories)} kcal · {Math.round(todayTotals.proteinG)}g P · {(todayTotals.waterMl / 1000).toFixed(1)}L water)
-          </span>
-          {showFoodLogger ? <ChevronUp className="w-4 h-4 text-[#E11D48] shrink-0" /> : <ChevronDown className="w-4 h-4 text-[#E11D48] shrink-0" />}
-        </button>
+        <div ref={foodLoggerAnchorRef} className="scroll-mt-20">
+          <button
+            type="button"
+            onClick={() => setShowFoodLogger((v) => !v)}
+            className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-extrabold flex items-center justify-between cursor-pointer"
+          >
+            <span className="truncate">
+              Today&apos;s Fuel Log ({Math.round(todayTotals.calories)} kcal · {Math.round(todayTotals.proteinG)}g P · {(todayTotals.waterMl / 1000).toFixed(1)}L water)
+            </span>
+            {showFoodLogger ? <ChevronUp className="w-4 h-4 text-[#E11D48] shrink-0" /> : <ChevronDown className="w-4 h-4 text-[#E11D48] shrink-0" />}
+          </button>
+        </div>
 
         {showFoodLogger && (
           <div className="space-y-4 pt-2">
@@ -898,7 +958,7 @@ export const ProfileView: React.FC = () => {
                   </option>
                 ))}
               </select>
-              {(['All', 'Vegetarian', 'Eggetarian', 'Non-Vegetarian', 'Vegan'] as const).map((f) => (
+              {(['All', 'Vegetarian', 'Jain', 'Eggetarian', 'Non-Vegetarian', 'Vegan'] as const).map((f) => (
                 <button
                   key={f}
                   type="button"
@@ -926,51 +986,159 @@ export const ProfileView: React.FC = () => {
             </div>
 
             <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-              {filteredFoods.map((food) => (
-                <div
-                  key={food.id}
-                  className="p-3 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <div className="text-xs font-extrabold truncate">{food.name}</div>
-                    <div className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
-                      {food.servingSize} · <strong className="text-[#E11D48]">{food.proteinG}g P</strong> · {food.calories} kcal
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleLogFood(food)}
-                    className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-[#E11D48] text-white text-xs font-extrabold flex items-center gap-1 cursor-pointer shrink-0"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Log</span>
-                  </button>
+              {filteredFoods.length === 0 ? (
+                <div className="p-3 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs text-[#475569] dark:text-[#94A3B8]">
+                  No meals match your current diet, allergy, and search filters.
                 </div>
-              ))}
+              ) : (
+                filteredFoods.map((food) => (
+                  <div
+                    key={food.id}
+                    className="p-3 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold truncate">{food.name}</div>
+                      <div className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
+                        {food.servingSize} · <strong className="text-[#E11D48]">{food.proteinG}g P</strong> · {food.calories} kcal
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleLogFood(food)}
+                      className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-[#E11D48] text-white text-xs font-extrabold flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Log</span>
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
 
             {todaysLogs.length > 0 && (
-              <div className="space-y-1.5 pt-2 border-t border-black/5 dark:border-white/10">
-                {todaysLogs.map((entry, idx) => (
-                  <div
-                    key={entry.id || idx}
-                    className="p-2.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] flex items-center justify-between gap-2 text-xs"
-                  >
-                    <span className="truncate">
-                      <strong>{entry.foodName}</strong> ({entry.mealType})
-                    </span>
-                    {entry.id && (
-                      <button
-                        type="button"
-                        onClick={() => deleteNutritionEntry(entry.id!)}
-                        aria-label="Remove entry"
-                        className="p-2 text-[#475569] hover:text-[#E11D48] cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                ))}
+              <div className="space-y-2 pt-2 border-t border-black/5 dark:border-white/10">
+                {todaysLogs.map((entry, idx) => {
+                  const isEditing = Boolean(entry.id && editingEntryId === entry.id);
+                  const isConfirmDelete = Boolean(entry.id && confirmDeleteEntryId === entry.id);
+                  const isHydration = (entry.waterMl || 0) > 0 && (entry.calories || 0) === 0;
+                  return (
+                    <div
+                      key={entry.id || idx}
+                      className="p-2.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] space-y-2 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-bold truncate">
+                            {entry.foodName}{' '}
+                            <span className="font-medium text-[#475569] dark:text-[#94A3B8]">({entry.mealType})</span>
+                          </div>
+                          {!isHydration && (
+                            <div className="text-[11px] font-mono-tabular text-[#475569] dark:text-[#94A3B8]">
+                              {Math.round(entry.calories || 0)} kcal · {Math.round(entry.proteinG || 0)}g P
+                            </div>
+                          )}
+                        </div>
+                        {entry.id && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            {isConfirmDelete ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    void deleteNutritionEntry(entry.id!);
+                                    setConfirmDeleteEntryId(null);
+                                  }}
+                                  className="min-h-[34px] px-2.5 rounded-lg bg-[#E11D48] text-white text-[11px] font-extrabold cursor-pointer"
+                                >
+                                  Delete
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteEntryId(null)}
+                                  className="min-h-[34px] px-2 rounded-lg bg-[#FFFFFF] dark:bg-[#151C28] text-[11px] font-bold cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (isEditing) {
+                                      setEditingEntryId(null);
+                                    } else {
+                                      setConfirmDeleteEntryId(null);
+                                      setEditingEntryId(entry.id!);
+                                      setEditEntryMultiplier(1);
+                                      setEditEntryMealType(entry.mealType || 'Lunch');
+                                    }
+                                  }}
+                                  aria-label="Edit entry portion"
+                                  className="p-2 text-[#475569] hover:text-[#0B0F17] dark:hover:text-[#F4F7FA] cursor-pointer"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingEntryId(null);
+                                    setConfirmDeleteEntryId(entry.id!);
+                                  }}
+                                  aria-label="Remove entry"
+                                  className="p-2 text-[#475569] hover:text-[#E11D48] cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {isEditing && (
+                        <div className="pt-2 border-t border-black/5 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {([0.5, 1, 1.5, 2] as const).map((mult) => (
+                              <button
+                                key={mult}
+                                type="button"
+                                onClick={() => setEditEntryMultiplier(mult)}
+                                className={`min-h-[32px] px-2.5 rounded-lg font-mono-tabular text-[11px] font-extrabold cursor-pointer ${
+                                  editEntryMultiplier === mult
+                                    ? 'bg-[#C6F432] text-[#0B0F17]'
+                                    : 'bg-[#FFFFFF] dark:bg-[#151C28] text-[#475569] dark:text-[#94A3B8]'
+                                }`}
+                              >
+                                {mult}×
+                              </button>
+                            ))}
+                            {!isHydration && (
+                              <select
+                                value={editEntryMealType}
+                                onChange={(e) => setEditEntryMealType(e.target.value as NutritionLog['mealType'])}
+                                className="min-h-[32px] px-2 rounded-lg bg-[#FFFFFF] dark:bg-[#151C28] text-[11px] font-bold"
+                              >
+                                {MEAL_SLOTS.map((slot) => (
+                                  <option key={slot} value={slot}>
+                                    {slot}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void handleApplyEntryEdit(entry)}
+                            className="min-h-[32px] px-3 rounded-lg bg-[#E11D48] text-white text-[11px] font-extrabold cursor-pointer"
+                          >
+                            Save
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

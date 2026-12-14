@@ -538,6 +538,67 @@ export async function logWorkoutSession(
   }
 }
 
+export async function updateWorkoutSession(
+  uid: string,
+  workoutId: string,
+  updates: {
+    title: string;
+    durationMinutes: number;
+    estimatedCalories: number;
+    totalSets: number;
+    totalReps: number;
+    exercises: WorkoutLog['exercises'];
+  }
+): Promise<void> {
+  if (!db) return;
+  const path = `users/${uid}/workouts/${workoutId}`;
+  try {
+    const rawExercises = Array.isArray(updates.exercises) ? updates.exercises : [];
+    const completedOnly = rawExercises.filter((ex) => Math.round(Number(ex.setsCompleted) || 0) >= 1);
+    if (completedOnly.length === 0) return;
+
+    const cleanExercises = completedOnly.slice(0, 25).map((ex) => ({
+      exerciseId: String(ex.exerciseId || 'custom').slice(0, 80),
+      name: String(ex.name || 'Exercise').trim().slice(0, 100) || 'Exercise',
+      setsCompleted: Math.max(1, Math.min(50, Math.round(Number(ex.setsCompleted)))),
+      repsPerSet: Math.max(1, Math.min(200, Math.round(Number(ex.repsPerSet) || 1))),
+      weightKg: Math.max(0, Math.min(1000, Number(ex.weightKg) || 0)),
+      ...(ex.movementType ? { movementType: ex.movementType } : {}),
+      ...(typeof ex.durationSeconds === 'number' && ex.durationSeconds > 0
+        ? { durationSeconds: Math.round(ex.durationSeconds) }
+        : {}),
+      ...(typeof ex.isHold === 'boolean' ? { isHold: ex.isHold } : {}),
+    }));
+
+    const actualTotalSets = cleanExercises.reduce((sum, item) => sum + item.setsCompleted, 0);
+    const actualTotalReps = cleanExercises.reduce(
+      (sum, item) => sum + item.setsCompleted * item.repsPerSet,
+      0
+    );
+
+    await updateDoc(doc(db, 'users', uid, 'workouts', workoutId), {
+      title: (updates.title || '').trim().slice(0, 100) || 'Workout Session',
+      durationMinutes: Math.max(1, Math.min(360, Math.round(Number(updates.durationMinutes) || 1))),
+      estimatedCalories: Math.max(0, Math.min(5000, Math.round(Number(updates.estimatedCalories) || 0))),
+      totalSets: Math.max(1, Math.min(200, actualTotalSets)),
+      totalReps: Math.max(1, Math.min(2000, actualTotalReps)),
+      exercises: cleanExercises,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function removeWorkoutSession(uid: string, workoutId: string): Promise<void> {
+  if (!db) return;
+  const path = `users/${uid}/workouts/${workoutId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'workouts', workoutId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export function subscribeNutritionLogs(
   uid: string,
   onData: (logs: NutritionLog[]) => void,

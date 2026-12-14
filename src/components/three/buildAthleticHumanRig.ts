@@ -755,7 +755,7 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
   const pullupBar = new THREE.Group();
   pullupBar.add(createStructuralMesh(new THREE.CylinderGeometry(0.018, 0.018, 1.25, 14), steelMat, [0, 2.38, 0], [0, 0, Math.PI / 2]));
   for (const s of [-1, 1]) {
-    pullupBar.add(createStructuralMesh(new THREE.CylinderGeometry(0.024, 0.024, 2.42, 12), shortsMat, [s * 0.62, 1.2, 0]));
+    pullupBar.add(createStructuralMesh(new THREE.CylinderGeometry(0.024, 0.024, 2.42, 12), shortsMat, [s * 0.62, 1.21, 0]));
   }
   pullupBar.visible = false;
   root.add(pullupBar);

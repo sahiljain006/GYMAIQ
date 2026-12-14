@@ -274,14 +274,14 @@ export function applyExercisePose(
       rig.props.dumbbellL.rotation.y = Math.PI / 2;
       rig.props.dumbbellR.rotation.y = Math.PI / 2;
       const pelvisAngle = -1.55;
-      const pelvisY = 0.14;
+      const pelvisY = 0.175;
       const pelvisZ = 0.04;
       rig.pelvis.position.set(0, pelvisY, pelvisZ);
       rig.pelvis.rotation.set(pelvisAngle, 0, 0);
 
       const hipY = pelvisY - 0.04 * Math.cos(pelvisAngle);
       const hipZ = pelvisZ - 0.04 * Math.sin(pelvisAngle);
-      const ankleY = 0.085;
+      const ankleY = 0.095;
       const ankleZ = 0.56;
       const dy = ankleY - hipY;
       const dz = ankleZ - hipZ;
@@ -308,16 +308,17 @@ export function applyExercisePose(
     case 'close_pushup': {
       rig.props.mat.visible = true;
       const bodyPitch = 1.24 + rep * 0.19 + (showMistake ? 0.14 : 0);
-      const toeY = 0.068;
-      const toeZ = -0.84;
-      // Place pelvis so ankles remain cleanly above mat surface (y >= 0.065)
-      const pelvisY = toeY + 0.92 * Math.cos(bodyPitch);
-      const pelvisZ = toeZ + 0.92 * Math.sin(bodyPitch);
+      const ankleY = 0.165;
+      const ankleZ = -0.84;
+      // Place ankle at 0.165 and orient foot toes straight onto the mat (y = 0.022)
+      const pelvisY = ankleY + 0.92 * Math.cos(bodyPitch);
+      const pelvisZ = ankleZ + 0.92 * Math.sin(bodyPitch);
       rig.pelvis.position.set(0, pelvisY, pelvisZ);
       rig.pelvis.rotation.set(bodyPitch, 0, 0);
       rig.spine.rotation.x = showMistake ? -0.22 : 0;
-      rig.leftFoot.rotation.set(0.32, 0, 0);
-      rig.rightFoot.rotation.set(0.32, 0, 0);
+      const footPitch = Math.PI / 2 - bodyPitch;
+      rig.leftFoot.rotation.set(footPitch, 0, 0);
+      rig.rightFoot.rotation.set(footPitch, 0, 0);
 
       rig.root.updateMatrixWorld(true);
       rig.leftShoulder.getWorldPosition(_vS);
@@ -552,11 +553,24 @@ export function applyExercisePose(
       rig.props.cableHandleR.visible = true;
       rig.props.cableAnchorBar.visible = true;
       rig.props.cableAnchorBar.position.set(0, 0.28, 1.18);
-      rig.pelvis.position.set(0, 0.16, 0);
-      rig.leftHip.rotation.set(-1.5, 0, -0.06);
-      rig.rightHip.rotation.set(-1.5, 0, 0.06);
-      rig.leftKnee.rotation.set(0.16, 0, 0);
-      rig.rightKnee.rotation.set(0.16, 0, 0);
+      const pelvisY = 0.19;
+      rig.pelvis.position.set(0, pelvisY, 0);
+      const hipY = pelvisY - 0.04;
+      const ankleY = 0.095;
+      const ankleZ = 0.80;
+      const dy = ankleY - hipY;
+      const dz = ankleZ;
+      const dist = Math.min(0.84, Math.hypot(dy, dz));
+      const dir = Math.atan2(-dz, -dy);
+      const bend = Math.acos(Math.max(-1, Math.min(1, dist / 0.88)));
+      const thighWorld = dir - bend;
+      const shinWorld = dir + bend;
+      rig.leftHip.rotation.set(thighWorld, 0, -0.06);
+      rig.rightHip.rotation.set(thighWorld, 0, 0.06);
+      rig.leftKnee.rotation.set(shinWorld - thighWorld, 0, 0);
+      rig.rightKnee.rotation.set(shinWorld - thighWorld, 0, 0);
+      rig.leftFoot.rotation.set(-shinWorld, 0, 0);
+      rig.rightFoot.rotation.set(-shinWorld, 0, 0);
       rig.spine.rotation.x = showMistake ? -0.35 + rep * 0.45 : 0.04;
       rig.leftShoulder.rotation.set(-1.38 + rep * 1.22, 0, -0.1);
       rig.rightShoulder.rotation.set(-1.38 + rep * 1.22, 0, 0.1);
@@ -752,18 +766,19 @@ export function applyExercisePose(
 
     case 'glute_bridge': {
       rig.props.mat.visible = true;
-      const shoulderY = 0.14;
+      const shoulderY = 0.26;
       const shoulderZ = -0.50;
-      const pelvisAngle = -1.55 - rep * 0.42;
+      const pelvisAngle = -1.55 - rep * 0.32;
       const pelvisY = shoulderY - 0.545 * Math.cos(pelvisAngle);
       const pelvisZ = shoulderZ - 0.545 * Math.sin(pelvisAngle);
       rig.pelvis.position.set(0, pelvisY, pelvisZ);
       rig.pelvis.rotation.set(pelvisAngle, 0, 0);
-      rig.spine.rotation.x = showMistake ? -0.22 * rep : 0;
+      rig.spine.rotation.x = showMistake ? -0.18 * rep : 0;
+      rig.neck.rotation.x = rep * 0.45;
 
       const hipY = pelvisY - 0.04 * Math.cos(pelvisAngle);
       const hipZ = pelvisZ - 0.04 * Math.sin(pelvisAngle);
-      const ankleY = 0.085;
+      const ankleY = 0.095;
       const ankleZ = 0.54;
       const dy = ankleY - hipY;
       const dz = ankleZ - hipZ;
@@ -780,8 +795,8 @@ export function applyExercisePose(
       rig.leftFoot.rotation.set(-shinWorld, 0, 0);
       rig.rightFoot.rotation.set(-shinWorld, 0, 0);
 
-      rig.leftShoulder.rotation.set(0.16 + rep * 0.38, 0, -0.18);
-      rig.rightShoulder.rotation.set(0.16 + rep * 0.38, 0, 0.18);
+      rig.leftShoulder.rotation.set(0.04 + rep * 0.14, 0, -0.22);
+      rig.rightShoulder.rotation.set(0.04 + rep * 0.14, 0, 0.22);
       rig.leftElbow.rotation.set(-0.08, 0, 0);
       rig.rightElbow.rotation.set(-0.08, 0, 0);
       break;
@@ -792,23 +807,25 @@ export function applyExercisePose(
         rig.props.dumbbellL.visible = true;
         rig.props.dumbbellR.visible = true;
       }
-      rig.pelvis.position.set(0, 0.98 + rep * 0.09, 0);
-      rig.leftFoot.rotation.set(rep * 0.52, 0, 0);
-      rig.rightFoot.rotation.set(rep * 0.52, 0, 0);
+      const alpha = rep * 0.44;
+      const toeLift = -0.059 - (-0.059 * Math.cos(alpha) - 0.1415 * Math.sin(alpha));
+      rig.pelvis.position.set(0, 0.98 + toeLift, 0);
+      rig.leftFoot.rotation.set(alpha, 0, 0);
+      rig.rightFoot.rotation.set(alpha, 0, 0);
       break;
     }
 
     case 'crunch': {
       rig.props.mat.visible = true;
       const pelvisAngle = -Math.PI / 2;
-      const pelvisY = 0.135;
+      const pelvisY = 0.175;
       const pelvisZ = -0.02;
       rig.pelvis.position.set(0, pelvisY, pelvisZ);
       rig.pelvis.rotation.set(pelvisAngle, 0, 0);
 
       const hipY = pelvisY - 0.04 * Math.cos(pelvisAngle);
       const hipZ = pelvisZ - 0.04 * Math.sin(pelvisAngle);
-      const ankleY = 0.085;
+      const ankleY = 0.095;
       const ankleZ = 0.52;
       const dy = ankleY - hipY;
       const dz = ankleZ - hipZ;
@@ -836,21 +853,22 @@ export function applyExercisePose(
 
     case 'plank': {
       rig.props.mat.visible = true;
-      const sag = showMistake ? 0.16 : 0;
+      const sag = showMistake ? 0.10 : 0;
       const bodyTilt = 1.41 + sag;
-      const toeY = 0.068;
-      const toeZ = -0.84;
-      const pelvisY = toeY + 0.92 * Math.cos(bodyTilt);
-      const pelvisZ = toeZ + 0.92 * Math.sin(bodyTilt);
+      const ankleY = 0.225;
+      const ankleZ = -0.84;
+      const pelvisY = ankleY + 0.92 * Math.cos(bodyTilt);
+      const pelvisZ = ankleZ + 0.92 * Math.sin(bodyTilt);
       rig.pelvis.position.set(0, pelvisY, pelvisZ);
       rig.pelvis.rotation.set(bodyTilt, 0, 0);
-      rig.spine.rotation.x = showMistake ? -0.22 : 0.015 * Math.sin(phase);
-      rig.leftShoulder.rotation.set(-1.42, 0, -0.06);
-      rig.rightShoulder.rotation.set(-1.42, 0, 0.06);
-      rig.leftElbow.rotation.set(-1.54, 0, 0);
-      rig.rightElbow.rotation.set(-1.54, 0, 0);
-      rig.leftFoot.rotation.set(0.28, 0, 0);
-      rig.rightFoot.rotation.set(0.28, 0, 0);
+      rig.spine.rotation.x = showMistake ? -0.18 : 0.015 * Math.sin(phase);
+      rig.leftShoulder.rotation.set(-1.38, 0, -0.06);
+      rig.rightShoulder.rotation.set(-1.38, 0, 0.06);
+      rig.leftElbow.rotation.set(-1.58, 0, 0);
+      rig.rightElbow.rotation.set(-1.58, 0, 0);
+      const footPitch = Math.PI / 2 - bodyTilt;
+      rig.leftFoot.rotation.set(footPitch, 0, 0);
+      rig.rightFoot.rotation.set(footPitch, 0, 0);
       return 'Peak Contraction';
     }
 
@@ -872,7 +890,7 @@ export function applyExercisePose(
 
     case 'lying_leg_raise': {
       rig.props.mat.visible = true;
-      rig.pelvis.position.set(0, 0.13, -0.06);
+      rig.pelvis.position.set(0, 0.175, -0.06);
       rig.pelvis.rotation.set(-Math.PI / 2, 0, 0);
       rig.leftShoulder.rotation.set(0.06, 0, -0.18);
       rig.rightShoulder.rotation.set(0.06, 0, 0.18);
@@ -893,7 +911,7 @@ export function applyExercisePose(
       }
       const twist = Math.sin(phase) * 0.72;
       const pelvisAngle = -0.52;
-      rig.pelvis.position.set(0, 0.17, 0);
+      rig.pelvis.position.set(0, 0.19, 0);
       rig.pelvis.rotation.set(pelvisAngle, 0, 0);
       // V-sit legs bent up with heels cleanly above mat (y > 0.08)
       const thighWorld = -2.25;
@@ -1008,15 +1026,21 @@ export function applyExercisePose(
 
     case 'prone_y_row': {
       rig.props.mat.visible = true;
-      rig.pelvis.position.set(0, 0.14, -0.05);
+      rig.pelvis.position.set(0, 0.19, -0.10);
       rig.pelvis.rotation.set(Math.PI / 2, 0, 0);
-      rig.spine.rotation.x = showMistake ? -0.34 * rep : -0.16 * rep;
+      rig.leftFoot.rotation.set(-Math.PI / 2 + 0.15, 0, 0);
+      rig.rightFoot.rotation.set(-Math.PI / 2 + 0.15, 0, 0);
+      rig.spine.rotation.x = showMistake ? -0.32 * rep : -0.16 * rep;
       rig.chest.rotation.x = -0.14 * rep;
+      rig.root.updateMatrixWorld(true);
+      rig.leftShoulder.getWorldPosition(_vS);
+      rig.root.worldToLocal(_vS);
       const pull = rep;
-      rig.leftShoulder.rotation.set(-2.35 + pull * 0.72, 0.15, -0.55 - pull * 0.35);
-      rig.rightShoulder.rotation.set(-2.35 + pull * 0.72, -0.15, 0.55 + pull * 0.35);
-      rig.leftElbow.rotation.set(-0.2 - pull * 0.95, 0, 0);
-      rig.rightElbow.rotation.set(-0.2 - pull * 0.95, 0, 0);
+      const handX = 0.36 + pull * 0.06;
+      const handY = Math.max(0.12, _vS.y - 0.04 + pull * 0.22);
+      const handZ = _vS.z + 0.46 - pull * 0.26;
+      solveArmIK(rig, -1, _vTmp.set(-handX, handY, handZ), _vCableA.set(-0.45, 0.55, -0.6));
+      solveArmIK(rig, 1, _vTmp.set(handX, handY, handZ), _vCableA.set(0.45, 0.55, -0.6));
       break;
     }
 

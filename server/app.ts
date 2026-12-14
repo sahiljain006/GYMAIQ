@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import express, { type Request, type Response } from 'express';
 import { GoogleGenAI, Type, ThinkingLevel } from '@google/genai';
-import { EXERCISES } from '../src/data/exercises.ts';
+import { EXERCISE_ID_ALIASES, EXERCISES } from '../src/data/exercises.ts';
 import { FOOD_DATABASE } from '../src/data/indianFoods.ts';
 
 function cleanEnvSecret(rawValue: string | undefined, varName: string): string {
@@ -346,7 +346,8 @@ function normalizeStructuredExercises(items: unknown) {
   for (const raw of items) {
     if (!raw || typeof raw !== 'object') continue;
     const item = raw as Record<string, unknown>;
-    const id = typeof item.exerciseId === 'string' ? item.exerciseId.trim() : '';
+    const rawId = typeof item.exerciseId === 'string' ? item.exerciseId.trim() : '';
+    const id = EXERCISE_ID_ALIASES[rawId] || rawId;
     const nameKey = typeof item.name === 'string' ? item.name.trim().toLowerCase() : '';
     const catalog = byId.get(id) ?? (nameKey ? byName.get(nameKey) : undefined);
     if (!catalog) continue;

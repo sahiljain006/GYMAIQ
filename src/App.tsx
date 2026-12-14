@@ -608,7 +608,7 @@ const GymShell: React.FC = () => {
       <OfflineIndicator />
 
       {/* Top Navigation Bar */}
-      <header className="h-14 sm:h-16 px-3 sm:px-4 lg:px-6 border-b border-black/[0.08] dark:border-white/[0.08] bg-white/95 dark:bg-[#0B0F17]/95 backdrop-blur-xl sticky top-0 z-30">
+      <header className="h-12 sm:h-16 px-3 sm:px-4 lg:px-6 border-b border-black/[0.08] dark:border-white/[0.08] bg-white/95 dark:bg-[#0B0F17]/95 backdrop-blur-xl sticky top-0 z-30">
         <div className="max-w-6xl mx-auto h-full flex items-center justify-between gap-2 md:gap-3 lg:gap-6">
           {/* Left: Back Button (when applicable) + Brand */}
           <div className="flex items-center gap-1.5 shrink-0">
@@ -783,9 +783,9 @@ const GymShell: React.FC = () => {
       {!keyboardOpen && (
         <nav
           aria-label="Mobile Navigation"
-          className="md:hidden fixed bottom-0 inset-x-0 bg-white/95 dark:bg-[#0B0F17]/95 backdrop-blur-xl border-t border-black/[0.08] dark:border-white/[0.08] z-40 pb-safe"
+          className="md:hidden fixed bottom-0 inset-x-0 bg-white/95 dark:bg-[#0B0F17]/95 backdrop-blur-xl border-t border-black/[0.08] dark:border-white/[0.08] z-40 pb-[env(safe-area-inset-bottom,0px)]"
         >
-          <div className="h-[68px] grid grid-cols-5 items-end pb-1.5">
+          <div className="h-[48px] grid grid-cols-5 items-end pb-0.5">
             {NAV_TABS.map((tab) => {
               const Icon = tab.icon;
               const active = activeSection === tab.id;
@@ -800,14 +800,14 @@ const GymShell: React.FC = () => {
                     className="min-h-[44px] flex flex-col items-center justify-end cursor-pointer relative group"
                   >
                     <span
-                      className={`-mt-6 w-[56px] h-[56px] rounded-full bg-[#E11D48] hover:bg-[#be123c] active:scale-95 text-white flex items-center justify-center shadow-[0_8px_22px_rgba(225,29,72,0.45)] ring-4 ring-white dark:ring-[#0B0F17] transition-transform ${
+                      className={`-mt-2.5 w-10 h-10 rounded-full bg-[#E11D48] hover:bg-[#be123c] active:scale-95 text-white flex items-center justify-center shadow-[0_6px_18px_rgba(225,29,72,0.42)] ring-2 ring-white dark:ring-[#0B0F17] transition-transform ${
                         active ? 'brightness-110' : ''
                       }`}
                     >
-                      <Icon className="w-6 h-6 text-white" />
+                      <Icon className="w-[18px] h-[18px] text-white" />
                     </span>
                     <span
-                      className={`font-display uppercase tracking-wide text-[10px] font-bold leading-none mt-1 whitespace-nowrap ${
+                      className={`font-display uppercase tracking-wide text-[10px] font-bold leading-none mt-0.5 whitespace-nowrap ${
                         active
                           ? 'text-[#E11D48]'
                           : 'text-[#475569] dark:text-[#94A3B8] group-hover:text-[#E11D48]'
@@ -824,7 +824,7 @@ const GymShell: React.FC = () => {
                   type="button"
                   onClick={() => handleSelectSection(tab.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors cursor-pointer relative ${
+                  className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors cursor-pointer relative ${
                     active
                       ? 'text-[#E11D48]'
                       : 'text-[#475569] dark:text-[#94A3B8] hover:text-[#E11D48]'

@@ -113,6 +113,24 @@ export type ExerciseAnimationKey =
   | 'prone_y_row'
   | 'idle';
 
+export interface ExerciseVariation {
+  name: string;
+  equipment?: string;
+  difficulty?: DifficultyLevel;
+  note?: string;
+  animationKey?: ExerciseAnimationKey;
+}
+
+export type ExerciseCategory = 'Strength' | 'Conditioning' | 'Mobility' | 'Stretch';
+
+export type FuelDietFilter =
+  | 'Auto'
+  | 'Vegetarian'
+  | 'Eggetarian'
+  | 'Non-Vegetarian'
+  | 'Vegan'
+  | 'Jain';
+
 export interface Exercise {
   id: string;
   name: string;
@@ -124,6 +142,11 @@ export interface Exercise {
   location: 'Gym' | 'Home' | 'Both';
   goal: FitnessGoal[];
   difficulty: DifficultyLevel;
+  movementPattern?: string;
+  category?: ExerciseCategory;
+  suitableGoals?: FitnessGoal[];
+  variationFamily?: string;
+  variations?: ExerciseVariation[];
   startingPosition: string;
   correctMovement: string;
   setsReps: string;

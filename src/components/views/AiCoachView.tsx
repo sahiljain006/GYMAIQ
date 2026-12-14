@@ -4,11 +4,13 @@ import { MUSCLE_METADATA } from '../../data/exercises';
 import { askAiCoachStream, requestSmartSwap } from '../../services/aiClient';
 import {
   BodyPartCategory,
+  CoachMealItem,
   CoachStructuredExercise,
   EquipmentCategory,
   Exercise,
   MuscleId,
   MuscleRegion,
+  NutritionLog,
   WorkoutSessionExercise,
 } from '../../types/gym';
 import { InlineExerciseDemo3D } from '../three/InlineExerciseDemo3D';
@@ -16,14 +18,18 @@ import { inferExerciseVisuals } from '../../utils/exerciseInference';
 import {
   buildOfflineDatabaseCoachResponse,
   formatExercisePrescription,
+  getTodayDateStr,
   isHoldLikeExercise,
+  setSingleDayWorkoutPlan,
 } from '../../utils/fitnessMath';
 import { trackGymEvent } from '../../utils/analytics';
 import { speakCue, stopSpeaking } from '../../utils/voiceFeedback';
 import {
   Activity,
   AlertCircle,
+  Bookmark,
   Camera,
+  Check,
   Clock,
   Database,
   Droplets,
@@ -32,21 +38,36 @@ import {
   Mic,
   MicOff,
   Play,
+  Plus,
   RefreshCw,
   Repeat,
   Send,
   Sparkles,
   Square,
+  TrendingUp,
   Utensils,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 
-const QUICK_PROMPTS = [
+const STARTER_PROMPTS = [
   'What should I train today?',
   '15-min home leg workout, no equipment',
-  'What should I eat after training?',
+  'High-protein Indian veg meal plan',
+  'Jain high-protein post-workout dinner',
   'How can I build visible abs?',
+  '30-min fat loss conditioning plan',
+  '4-day muscle building split for dumbbells',
+  'Fix lower-back strain during deadlifts',
+  '10-min hip and shoulder mobility warmup',
+  'Best cable alternatives for pull-ups',
+];
+
+const FOLLOW_UP_CHIPS = [
+  'Make it shorter',
+  'Home no-gear swap',
+  'Easier variation',
+  'Nutrition tips',
 ];
 
 interface SpeechRecognitionInstance {
@@ -166,6 +187,11 @@ export const AiCoachView: React.FC = () => {
     startQuickWorkout,
     jumpToMuscleExercises,
     workoutHistory,
+    activeWorkoutPlan,
+    applyCustomPlan,
+    logNutritionEntry,
+    setOpenFoodLogRequested,
+    showToast,
     voiceCoachEnabled,
     setVoiceCoachEnabled,
     coachGender,
@@ -179,6 +205,9 @@ export const AiCoachView: React.FC = () => {
   const [swappingId, setSwappingId] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const [promptOffset, setPromptOffset] = useState(0);
+  const [savingRoutineMsgIdx, setSavingRoutineMsgIdx] = useState<number | null>(null);
+  const [loggedMealKeys, setLoggedMealKeys] = useState<Record<string, boolean>>({});
   const [speechSupported] = useState(() => Boolean(getSpeechRecognitionCtor()));
 
   const inFlightRef = useRef<boolean>(false);
@@ -188,6 +217,9 @@ export const AiCoachView: React.FC = () => {
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const safeMessages = Array.isArray(coachMessages) ? coachMessages : [];
+  const visibleStarterPrompts = Array.from({ length: 4 }, (_, idx) =>
+    STARTER_PROMPTS[(promptOffset + idx) % STARTER_PROMPTS.length]
+  );
   const activeGearList = Array.isArray(scannedEquipment)
     ? scannedEquipment.filter((g) => g && g !== 'All equipment')
     : [];
@@ -432,6 +464,62 @@ export const AiCoachView: React.FC = () => {
     );
   };
 
+  const handleSaveCoachRoutine = async (exercises: CoachStructuredExercise[], msgIdx: number) => {
+    if (savingRoutineMsgIdx !== null) return;
+    const ids = (Array.isArray(exercises) ? exercises : [])
+      .map((ex) => lookupExerciseById(ex.exerciseId)?.id || ex.exerciseId)
+      .filter(Boolean);
+    if (ids.length === 0) return;
+
+    setSavingRoutineMsgIdx(msgIdx);
+    try {
+      const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const todayLabel = dayLabels[new Date().getDay()] || 'Mon';
+      const updatedPlan = setSingleDayWorkoutPlan(
+        activeWorkoutPlan,
+        todayLabel,
+        'AI Coach Routine',
+        ids,
+        Math.max(15, ids.length * 8)
+      );
+      await applyCustomPlan(updatedPlan);
+      trackGymEvent('Routine Saved', {
+        source: 'ai_coach',
+        exerciseCount: ids.length,
+      });
+      showToast(`Saved Coach Routine to your ${todayLabel} training plan.`);
+    } finally {
+      setSavingRoutineMsgIdx(null);
+    }
+  };
+
+  const normalizeMealSlot = (rawType: string): NutritionLog['mealType'] => {
+    const t = (rawType || '').toLowerCase();
+    if (t.includes('breakfast')) return 'Breakfast';
+    if (t.includes('lunch')) return 'Lunch';
+    if (t.includes('pre')) return 'Pre-Workout';
+    if (t.includes('post')) return 'Post-Workout';
+    if (t.includes('dinner')) return 'Dinner';
+    return 'Evening Snack';
+  };
+
+  const handleLogCoachMeal = async (meal: CoachMealItem, key: string) => {
+    if (loggedMealKeys[key]) return;
+    setLoggedMealKeys((prev) => ({ ...prev, [key]: true }));
+    await logNutritionEntry({
+      dateStr: getTodayDateStr(),
+      mealType: normalizeMealSlot(meal.mealType),
+      foodName: meal.dishName,
+      servingLabel: meal.portionDescription || '1 serving',
+      calories: Math.max(0, Math.round(Number(meal.estimatedCalories) || 0)),
+      proteinG: Math.max(0, Math.round(Number(meal.estimatedProteinG) || 0)),
+      carbsG: Math.max(0, Math.round(Number(meal.estimatedCarbsG) || 0)),
+      fatsG: Math.max(0, Math.round(Number(meal.estimatedFatsG) || 0)),
+      waterMl: 0,
+    });
+    showToast(`Logged ${meal.dishName} to Fuel tracker.`);
+  };
+
   return (
     <div className="space-y-4 pb-4">
       {/* HEADER + LANGUAGE, VOICE COACH & GEAR BAR */}
@@ -495,14 +583,14 @@ export const AiCoachView: React.FC = () => {
             <div className="space-y-2">
               <Sparkles className="w-7 h-7 text-[#22D3EE] mx-auto" />
               <h2 className="font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-tight text-[#0B0F17] dark:text-[#F4F7FA]">
-                WHAT&apos;S YOUR GOAL TODAY?
+                WHAT ARE WE TRAINING TODAY?
               </h2>
               <p className="text-xs sm:text-sm text-[#475569] dark:text-[#94A3B8] max-w-md mx-auto leading-relaxed">
-                Let&apos;s build your next workout.
+                Pick a suggestion or ask about workouts, form fixes, Jain/veg meals, or equipment swaps.
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-              {QUICK_PROMPTS.map((q) => (
+              {visibleStarterPrompts.map((q) => (
                 <button
                   key={q}
                   type="button"
@@ -513,6 +601,16 @@ export const AiCoachView: React.FC = () => {
                   {q}
                 </button>
               ))}
+            </div>
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => setPromptOffset((prev) => (prev + 4) % STARTER_PROMPTS.length)}
+                className="min-h-[40px] px-4 py-1.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/[0.08] dark:border-white/10 hover:border-[#E11D48] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer text-[#0B0F17] dark:text-[#F4F7FA]"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-[#22D3EE]" />
+                <span>Shuffle Suggestions</span>
+              </button>
             </div>
           </div>
         ) : (
@@ -563,56 +661,86 @@ export const AiCoachView: React.FC = () => {
 
               {Array.isArray(msg.mealPlan) && msg.mealPlan.length > 0 && (
                 <div className="w-full space-y-3">
-                  <div className="text-xs font-extrabold uppercase tracking-wider text-[#0e7490] dark:text-[#22D3EE] flex items-center gap-1.5 px-1">
-                    <Utensils className="w-3.5 h-3.5" />
-                    <span>Structured Meal Plan ({msg.mealPlan.length} Meals)</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                    <div className="text-xs font-extrabold uppercase tracking-wider text-[#0e7490] dark:text-[#22D3EE] flex items-center gap-1.5">
+                      <Utensils className="w-3.5 h-3.5" />
+                      <span>Structured Meal Plan ({msg.mealPlan.length} Meals)</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenFoodLogRequested(true);
+                        setActiveSection('profile');
+                      }}
+                      className="min-h-[38px] px-3 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/15 hover:border-[#22D3EE] text-[11px] font-extrabold text-[#0B0F17] dark:text-[#F4F7FA] cursor-pointer"
+                    >
+                      Open Fuel Log →
+                    </button>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {msg.mealPlan.map((meal, mIdx) => (
-                      <div
-                        key={`${meal.dishName}-${mIdx}`}
-                        className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 space-y-2.5 shadow-sm"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="px-2.5 py-1 rounded-lg bg-[#E11D48]/15 text-[#E11D48] text-[10px] font-extrabold uppercase">
-                            {meal.mealType}
-                          </span>
-                          <span className="font-mono-tabular text-xs font-extrabold">
-                            {meal.estimatedCalories} kcal
-                          </span>
-                        </div>
+                    {msg.mealPlan.map((meal, mIdx) => {
+                      const mealKey = `${i}-${mIdx}-${meal.dishName}`;
+                      const isLogged = Boolean(loggedMealKeys[mealKey]);
+                      return (
+                        <div
+                          key={`${meal.dishName}-${mIdx}`}
+                          className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.08] dark:border-white/10 space-y-2.5 shadow-sm"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="px-2.5 py-1 rounded-lg bg-[#E11D48]/15 text-[#E11D48] text-[10px] font-extrabold uppercase">
+                              {meal.mealType}
+                            </span>
+                            <span className="font-mono-tabular text-xs font-extrabold">
+                              {meal.estimatedCalories} kcal
+                            </span>
+                          </div>
 
-                        <div>
-                          <div className="font-display text-xl font-bold uppercase leading-tight">
-                            {meal.dishName}
+                          <div>
+                            <div className="font-display text-xl font-bold uppercase leading-tight">
+                              {meal.dishName}
+                            </div>
+                            <div className="text-xs text-[#475569] dark:text-[#94A3B8] mt-0.5">
+                              {meal.portionDescription}
+                            </div>
                           </div>
-                          <div className="text-xs text-[#475569] dark:text-[#94A3B8] mt-0.5">
-                            {meal.portionDescription}
-                          </div>
-                        </div>
 
-                        <div className="grid grid-cols-3 gap-2 text-center">
-                          <div className="p-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17]">
-                            <div className="text-[10px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Protein</div>
-                            <div className="font-mono-tabular text-xs font-extrabold text-[#10D98A]">
-                              {meal.estimatedProteinG}g
+                          <div className="grid grid-cols-3 gap-2 text-center">
+                            <div className="p-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17]">
+                              <div className="text-[10px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Protein</div>
+                              <div className="font-mono-tabular text-xs font-extrabold text-[#10D98A]">
+                                {meal.estimatedProteinG}g
+                              </div>
+                            </div>
+                            <div className="p-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17]">
+                              <div className="text-[10px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Carbs</div>
+                              <div className="font-mono-tabular text-xs font-extrabold">
+                                {meal.estimatedCarbsG}g
+                              </div>
+                            </div>
+                            <div className="p-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17]">
+                              <div className="text-[10px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Fats</div>
+                              <div className="font-mono-tabular text-xs font-extrabold">
+                                {meal.estimatedFatsG}g
+                              </div>
                             </div>
                           </div>
-                          <div className="p-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17]">
-                            <div className="text-[10px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Carbs</div>
-                            <div className="font-mono-tabular text-xs font-extrabold">
-                              {meal.estimatedCarbsG}g
-                            </div>
-                          </div>
-                          <div className="p-2 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17]">
-                            <div className="text-[10px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">Fats</div>
-                            <div className="font-mono-tabular text-xs font-extrabold">
-                              {meal.estimatedFatsG}g
-                            </div>
-                          </div>
+
+                          <button
+                            type="button"
+                            disabled={isLogged}
+                            onClick={() => void handleLogCoachMeal(meal, mealKey)}
+                            className={`w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                              isLogged
+                                ? 'bg-[#C6F432] text-[#0B0F17]'
+                                : 'bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 hover:border-[#22D3EE] text-[#0B0F17] dark:text-[#F4F7FA]'
+                            }`}
+                          >
+                            {isLogged ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5 text-[#E11D48]" />}
+                            <span>{isLogged ? 'Logged Today' : 'Log Meal'}</span>
+                          </button>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
                   {msg.hydrationTip && (
@@ -632,14 +760,26 @@ export const AiCoachView: React.FC = () => {
                     <span className="text-xs font-extrabold uppercase tracking-wider text-[#0e7490] dark:text-[#22D3EE]">
                       Workout Exercises ({msg.exercises.length})
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => handleStartCoachRoutine(msg.exercises!)}
-                      className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-sm"
-                    >
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                      <span>Start This Workout</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={savingRoutineMsgIdx !== null}
+                        onClick={() => void handleSaveCoachRoutine(msg.exercises!, i)}
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/15 hover:border-[#C6F432] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Bookmark className="w-3.5 h-3.5 text-[#3f6212] dark:text-[#C6F432]" />
+                        <span>{savingRoutineMsgIdx === i ? 'Saving...' : 'Save Routine'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleStartCoachRoutine(msg.exercises!)}
+                        className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-sm"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                        <span>Start This Workout</span>
+                      </button>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -728,6 +868,30 @@ export const AiCoachView: React.FC = () => {
                       );
                     })}
                   </div>
+                </div>
+              )}
+
+              {msg.role === 'assistant' && !msg.isError && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  {FOLLOW_UP_CHIPS.map((chip) => (
+                    <button
+                      key={`${i}-follow-${chip}`}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => handleSend(chip)}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/[0.08] dark:border-white/10 hover:border-[#22D3EE] text-[11px] font-bold text-[#0B0F17] dark:text-[#F4F7FA] cursor-pointer disabled:opacity-50"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('progress')}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/[0.08] dark:border-white/10 hover:border-[#C6F432] text-[11px] font-bold text-[#0e7490] dark:text-[#22D3EE] flex items-center gap-1 cursor-pointer"
+                  >
+                    <TrendingUp className="w-3 h-3" />
+                    <span>View Progress</span>
+                  </button>
                 </div>
               )}
             </div>

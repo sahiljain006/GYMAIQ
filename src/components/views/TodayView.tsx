@@ -24,9 +24,11 @@ import {
   generateSmartDailyWorkout,
   getDailyFuelSuggestion,
   getFuelMealOptions,
+  getFuelSwapSuggestions,
   getLocalTimeGreeting,
   getTodayDateStr,
 } from '../../utils/fitnessMath';
+import { trackGymEvent } from '../../utils/analytics';
 import { COMPLETION_GREETING } from '../../utils/voiceFeedback';
 import {
   Award,
@@ -99,6 +101,7 @@ export const TodayView: React.FC = () => {
     startQuickWorkout,
     setActiveSection,
     setTrainSubMode,
+    setOpenFoodLogRequested,
     jumpToMuscleExercises,
     rescheduleMissedSession,
     logNutritionEntry,
@@ -134,6 +137,7 @@ export const TodayView: React.FC = () => {
   const [setupAge, setSetupAge] = useState(String(profile.age || 26));
   const [savingSetup, setSavingSetup] = useState(false);
   const navTimerRef = useRef<number | null>(null);
+  const nutritionLockRef = useRef(false);
 
   useEffect(() => {
     return () => {
@@ -220,10 +224,23 @@ export const TodayView: React.FC = () => {
     () => getDailyFuelSuggestion(profile, extraPrefs, mealSwapIndex, fuelDietFilter),
     [profile, extraPrefs, mealSwapIndex, fuelDietFilter]
   );
+  const swapSuggestions = useMemo(
+    () =>
+      getFuelSwapSuggestions(
+        profile,
+        extraPrefs,
+        fuelSuggestion.foodId,
+        fuelDietFilter,
+        portionMultiplier
+      ),
+    [profile, extraPrefs, fuelSuggestion.foodId, fuelDietFilter, portionMultiplier]
+  );
   const estimatedTargets = useMemo(
     () => fuelSuggestion.targets || calculateNutritionTargets(profile),
     [fuelSuggestion.targets, profile]
   );
+
+  const waterTargetMl = extraPrefs.waterTargetMl || estimatedTargets.waterMl;
 
   const todayFuelTotals = useMemo(
     () =>
@@ -248,8 +265,8 @@ export const TodayView: React.FC = () => {
   );
 
   const dailyChallenge = useMemo(
-    () => computeDailyChallenge(safeWorkouts, safeNutritionLogs),
-    [safeWorkouts, safeNutritionLogs]
+    () => computeDailyChallenge(safeWorkouts, safeNutritionLogs, waterTargetMl),
+    [safeWorkouts, safeNutritionLogs, waterTargetMl]
   );
 
   const recentAchievement = useMemo(() => {
@@ -326,17 +343,23 @@ export const TodayView: React.FC = () => {
   };
 
   const handleQuickWater = async (ml: number) => {
-    await logNutritionEntry({
-      dateStr: todayStr,
-      mealType: 'Hydration',
-      foodName: `Water +${ml}ml`,
-      calories: 0,
-      proteinG: 0,
-      carbsG: 0,
-      fatsG: 0,
-      waterMl: ml,
-    });
-    showToast(`Logged +${ml}ml hydration`);
+    if (nutritionLockRef.current) return;
+    nutritionLockRef.current = true;
+    try {
+      await logNutritionEntry({
+        dateStr: todayStr,
+        mealType: 'Hydration',
+        foodName: `Water +${ml}ml`,
+        calories: 0,
+        proteinG: 0,
+        carbsG: 0,
+        fatsG: 0,
+        waterMl: ml,
+      });
+      showToast(`Logged +${ml}ml hydration`);
+    } finally {
+      nutritionLockRef.current = false;
+    }
   };
 
   const scaledCalories = Math.round(fuelSuggestion.calories * portionMultiplier);
@@ -353,18 +376,24 @@ export const TodayView: React.FC = () => {
   const isFavoriteMeal = extraPrefs.favoriteFoodIds.includes(fuelSuggestion.foodId);
 
   const handleQuickLogSuggestedMeal = async () => {
-    await logNutritionEntry({
-      dateStr: todayStr,
-      mealType: 'Lunch',
-      foodName: fuelSuggestion.mealName,
-      servingLabel: scaledServingLabel,
-      calories: scaledCalories,
-      proteinG: scaledProteinG,
-      carbsG: scaledCarbsG,
-      fatsG: scaledFatsG,
-      waterMl: 0,
-    });
-    showToast(`Logged ${fuelSuggestion.mealName} (${scaledProteinG}g protein)`);
+    if (nutritionLockRef.current || fuelSuggestion.foodId === 'none') return;
+    nutritionLockRef.current = true;
+    try {
+      await logNutritionEntry({
+        dateStr: todayStr,
+        mealType: 'Lunch',
+        foodName: fuelSuggestion.mealName,
+        servingLabel: scaledServingLabel,
+        calories: scaledCalories,
+        proteinG: scaledProteinG,
+        carbsG: scaledCarbsG,
+        fatsG: scaledFatsG,
+        waterMl: 0,
+      });
+      showToast(`Logged ${fuelSuggestion.mealName} (${scaledProteinG}g protein)`);
+    } finally {
+      nutritionLockRef.current = false;
+    }
   };
 
   const handleCompleteQuickSetup = async (saveBodyStats: boolean) => {
@@ -388,8 +417,6 @@ export const TodayView: React.FC = () => {
       setSavingSetup(false);
     }
   };
-
-  const waterTargetMl = extraPrefs.waterTargetMl || estimatedTargets.waterMl;
 
   const waterPct = Math.min(100, Math.round((todayFuelTotals.waterMl / Math.max(1, waterTargetMl)) * 100));
 
@@ -998,7 +1025,10 @@ export const TodayView: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => setActiveSection('profile')}
+              onClick={() => {
+                setOpenFoodLogRequested(true);
+                setActiveSection('profile');
+              }}
               className="min-h-[44px] px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold cursor-pointer"
             >
               {fuelSuggestion.hasMacroTargets ? 'Full Food Log →' : 'Set Body Stats →'}
@@ -1068,6 +1098,7 @@ export const TodayView: React.FC = () => {
                 [
                   { id: 'Auto', label: 'Auto' },
                   { id: 'Vegetarian', label: 'Veg' },
+                  { id: 'Jain', label: 'Jain' },
                   { id: 'Eggetarian', label: 'Egg' },
                   { id: 'Non-Vegetarian', label: 'Non-Veg' },
                   { id: 'Vegan', label: 'Vegan' },
@@ -1115,8 +1146,9 @@ export const TodayView: React.FC = () => {
 
                 <button
                   type="button"
+                  disabled={fuelSuggestion.foodId === 'none'}
                   onClick={handleQuickLogSuggestedMeal}
-                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold flex items-center gap-1 shrink-0 cursor-pointer"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#E11D48] hover:bg-[#be123c] disabled:opacity-40 text-white text-xs font-extrabold flex items-center gap-1 shrink-0 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Log</span>
@@ -1145,11 +1177,17 @@ export const TodayView: React.FC = () => {
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setMealSwapIndex((i) => i + 1)}
+                    onClick={() => {
+                      trackGymEvent('Nutrition Swap Used', {
+                        diet: fuelDietFilter,
+                        source: 'cycle',
+                      });
+                      setMealSwapIndex((i) => i + 1);
+                    }}
                     className="min-h-[38px] px-3 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/10 hover:border-[#E11D48] text-xs font-bold flex items-center gap-1 cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5 text-[#E11D48]" />
-                    <span>Swap Meal</span>
+                    <span>Next Meal</span>
                   </button>
                   <button
                     type="button"
@@ -1195,17 +1233,64 @@ export const TodayView: React.FC = () => {
               </div>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] space-y-1.5 flex flex-col justify-center">
-              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#c2410c] dark:text-[#FF9F43]">
-                Smart Nutrition Swap
-              </div>
-              <p className="text-[#475569] dark:text-[#94A3B8] leading-relaxed">
-                {fuelSuggestion.limitOrSwapTip}
-              </p>
-              {fuelSuggestion.dietNote && (
-                <p className="text-[11px] text-[#0e7490] dark:text-[#22D3EE] font-medium">
-                  {fuelSuggestion.dietNote}
+            <div className="p-3.5 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] space-y-2.5 flex flex-col justify-between">
+              <div className="space-y-1">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#c2410c] dark:text-[#FF9F43]">
+                  Smart Nutrition Swaps
+                </div>
+                <p className="text-[11px] text-[#475569] dark:text-[#94A3B8] leading-snug">
+                  {fuelSuggestion.limitOrSwapTip}
                 </p>
+              </div>
+
+              {swapSuggestions.length > 0 ? (
+                <div className="space-y-1.5">
+                  {swapSuggestions.map((swap) => {
+                    const pDeltaStr =
+                      swap.proteinDeltaG > 0
+                        ? `+${swap.proteinDeltaG}g P`
+                        : `${swap.proteinDeltaG}g P`;
+                    const cDeltaStr =
+                      swap.caloriesDelta > 0
+                        ? `+${swap.caloriesDelta} kcal`
+                        : `${swap.caloriesDelta} kcal`;
+                    return (
+                      <div
+                        key={swap.food.id}
+                        className="p-2 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/[0.06] dark:border-white/10 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-[#0B0F17] dark:text-[#F4F7FA] truncate">
+                            {swap.food.name}
+                          </div>
+                          <div className="text-[10px] text-[#475569] dark:text-[#94A3B8] font-mono-tabular">
+                            {swap.proteinG}g P ({pDeltaStr}) · {swap.calories} kcal ({cDeltaStr})
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            trackGymEvent('Nutrition Swap Used', {
+                              diet: fuelDietFilter,
+                              source: 'card',
+                            });
+                            setMealSwapIndex(swap.optionIndex);
+                            showToast(`Swapped to ${swap.food.name}`);
+                          }}
+                          className="min-h-[34px] px-2.5 rounded-lg bg-[#C6F432] text-[#0B0F17] text-[11px] font-extrabold shrink-0 cursor-pointer"
+                        >
+                          Use Swap
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                fuelSuggestion.dietNote && (
+                  <p className="text-[11px] text-[#0e7490] dark:text-[#22D3EE] font-medium">
+                    {fuelSuggestion.dietNote}
+                  </p>
+                )
               )}
             </div>
           </div>

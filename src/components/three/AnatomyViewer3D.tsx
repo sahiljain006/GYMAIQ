@@ -91,6 +91,8 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
   heroModeRef.current = heroMode;
   const isVisibleRef = useRef(true);
   const userInteractingRef = useRef(false);
+  const autoRotatePausedUntilRef = useRef<number>(0);
+  const autoRotateResumeTimerRef = useRef<number | null>(null);
   const onSelectRef = useRef(onSelectMuscle);
   onSelectRef.current = onSelectMuscle;
   const onFirstDragRef = useRef(onFirstDrag);
@@ -338,8 +340,11 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
           }
         }
 
+        const autoRotateAllowed = Date.now() >= autoRotatePausedUntilRef.current;
+
         if (
           autoRotateRef.current &&
+          autoRotateAllowed &&
           isVisibleRef.current &&
           !isSoftwareGl &&
           !prefersReducedMotion &&
@@ -365,6 +370,18 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
     }
     requestRenderRef.current = requestRender;
 
+    const pauseAutoRotateBriefly = () => {
+      autoRotatePausedUntilRef.current = Date.now() + 3000;
+      if (autoRotateResumeTimerRef.current) {
+        window.clearTimeout(autoRotateResumeTimerRef.current);
+      }
+      autoRotateResumeTimerRef.current = window.setTimeout(() => {
+        if (autoRotateRef.current || heroModeRef.current) {
+          requestRender();
+        }
+      }, 3050);
+    };
+
     controls.addEventListener('start', () => {
       userInteractingRef.current = true;
       targetCamPosRef.current = null;
@@ -375,6 +392,7 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
     });
     controls.addEventListener('end', () => {
       userInteractingRef.current = false;
+      pauseAutoRotateBriefly();
       if (autoRotateRef.current || heroModeRef.current) requestRender();
     });
     controls.addEventListener('change', requestRender);
@@ -399,6 +417,7 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
       if (hits.length > 0) {
         const mId = hits[0].object.userData.muscleId as MuscleId | undefined;
         if (mId && onSelectRef.current) {
+          pauseAutoRotateBriefly();
           onSelectRef.current(mId);
         }
       }
@@ -430,6 +449,9 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
     return () => {
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      if (autoRotateResumeTimerRef.current) {
+        window.clearTimeout(autoRotateResumeTimerRef.current);
+      }
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
       renderer.domElement.removeEventListener('pointerup', handlePointerUp);

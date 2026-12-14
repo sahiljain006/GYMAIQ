@@ -31,18 +31,21 @@ import {
   Award,
   BarChart3,
   Calendar,
+  Check,
   CheckCircle2,
   Clock,
   Download,
   Dumbbell,
   Flame,
   History,
+  Pencil,
   Play,
   Plus,
   Ruler,
   Share2,
   ShieldAlert,
   Target,
+  Trash2,
   Trophy,
   Utensils,
   X,
@@ -112,6 +115,9 @@ export const ProgressView: React.FC = () => {
     setOpenGoalLabRequested,
     setTrainSubMode,
     setActiveSection,
+    editWorkoutSession,
+    deleteWorkoutSession,
+    showToast,
     registerBackDismissHandler,
   } = useGym();
 
@@ -119,6 +125,12 @@ export const ProgressView: React.FC = () => {
   const [chartPeriod, setChartPeriod] = useState<'weekly' | 'monthly'>('weekly');
   const [selectedGoalId, setSelectedGoalId] = useState<string>(GOAL_LAB_GUIDES[0].id);
   const [replayWorkout, setReplayWorkout] = useState<WorkoutLog | null>(null);
+  const [editingWorkout, setEditingWorkout] = useState<WorkoutLog | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editDuration, setEditDuration] = useState('30');
+  const [editExercises, setEditExercises] = useState<WorkoutLog['exercises']>([]);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [selectedHistoryExerciseId, setSelectedHistoryExerciseId] = useState<string>('');
 
@@ -140,13 +152,17 @@ export const ProgressView: React.FC = () => {
 
   useEffect(() => {
     return registerBackDismissHandler('progress-replay-modal', () => {
+      if (editingWorkout) {
+        setEditingWorkout(null);
+        return true;
+      }
       if (replayWorkout) {
         setReplayWorkout(null);
         return true;
       }
       return false;
     });
-  }, [replayWorkout, registerBackDismissHandler]);
+  }, [editingWorkout, replayWorkout, registerBackDismissHandler]);
 
   const selectedGoal = useMemo(
     () => GOAL_LAB_GUIDES.find((g) => g.id === selectedGoalId) || GOAL_LAB_GUIDES[0],
@@ -562,6 +578,52 @@ export const ProgressView: React.FC = () => {
       profile.trainingLocation === 'Home' ? 'Home' : 'Gym',
       'Goal Lab'
     );
+  };
+
+  const openEditWorkout = (w: WorkoutLog) => {
+    setDeleteConfirmId(null);
+    setEditingWorkout(w);
+    setEditTitle(w.title || 'Workout Session');
+    setEditDuration(String(Math.max(1, w.durationMinutes || 30)));
+    setEditExercises(
+      (Array.isArray(w.exercises) ? w.exercises : []).map((ex) => ({
+        ...ex,
+        setsCompleted: Math.max(1, ex.setsCompleted || 1),
+        repsPerSet: Math.max(1, ex.repsPerSet || 10),
+        weightKg: Math.max(0, Number(ex.weightKg) || 0),
+      }))
+    );
+  };
+
+  const handleSaveWorkoutEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingWorkout?.id || savingEdit || editExercises.length === 0) return;
+    setSavingEdit(true);
+    try {
+      const durationVal = Math.max(1, Math.min(360, Math.round(Number(editDuration) || 30)));
+      await editWorkoutSession(editingWorkout.id, {
+        title: editTitle.trim() || editingWorkout.title,
+        durationMinutes: durationVal,
+        exercises: editExercises,
+      });
+      if (replayWorkout?.id === editingWorkout.id) {
+        setReplayWorkout(null);
+      }
+      setEditingWorkout(null);
+      showToast('Workout updated.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleConfirmDeleteWorkout = async (workoutId: string) => {
+    if (!workoutId) return;
+    await deleteWorkoutSession(workoutId);
+    setDeleteConfirmId(null);
+    if (replayWorkout?.id === workoutId) {
+      setReplayWorkout(null);
+    }
+    showToast('Workout deleted.');
   };
 
   return (
@@ -1057,32 +1119,85 @@ export const ProgressView: React.FC = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {safeWorkouts.map((w, idx) => {
                   const vol = computeWorkoutLogVolumeKg(w);
+                  const wId = w.id || '';
+                  const confirmingDelete = Boolean(wId && deleteConfirmId === wId);
                   return (
-                    <button
-                      key={w.id || `${w.dateStr}-${idx}`}
-                      type="button"
-                      onClick={() => setReplayWorkout(w)}
-                      className="p-4 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/[0.06] dark:border-white/10 hover:border-[#E11D48] text-left space-y-2 cursor-pointer transition-colors"
+                    <div
+                      key={wId || `${w.dateStr}-${idx}`}
+                      className="p-4 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/[0.06] dark:border-white/10 hover:border-[#E11D48] space-y-2.5 transition-colors"
                     >
-                      <div className="flex items-center justify-between text-[11px] font-bold">
-                        <span className="text-[#E11D48] uppercase">
-                          {w.dateStr} · {w.location || 'Gym'}
-                        </span>
-                        <span className="font-mono-tabular text-[#475569] dark:text-[#94A3B8]">
-                          {w.durationMinutes} min{vol > 0 ? ` · ${vol.toLocaleString()} kg` : ''}
-                        </span>
-                      </div>
-                      <div className="font-display text-xl font-bold uppercase leading-tight">
-                        {w.title}
-                      </div>
-                      <div className="flex items-center justify-between text-xs text-[#475569] dark:text-[#94A3B8]">
-                        <span>
-                          {Array.isArray(w.exercises) ? w.exercises.length : 0}{' '}
-                          {(Array.isArray(w.exercises) ? w.exercises.length : 0) === 1 ? 'exercise' : 'exercises'}
-                        </span>
-                        <span className="text-[#E11D48] font-bold">Tap for Breakdown →</span>
-                      </div>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => setReplayWorkout(w)}
+                        className="w-full text-left space-y-2 cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between text-[11px] font-bold">
+                          <span className="text-[#E11D48] uppercase">
+                            {w.dateStr} · {w.location || 'Gym'}
+                          </span>
+                          <span className="font-mono-tabular text-[#475569] dark:text-[#94A3B8]">
+                            {w.durationMinutes} min{vol > 0 ? ` · ${vol.toLocaleString()} kg` : ''}
+                          </span>
+                        </div>
+                        <div className="font-display text-xl font-bold uppercase leading-tight text-[#0B0F17] dark:text-[#F4F7FA]">
+                          {w.title}
+                        </div>
+                        <div className="flex items-center justify-between text-xs text-[#475569] dark:text-[#94A3B8]">
+                          <span>
+                            {Array.isArray(w.exercises) ? w.exercises.length : 0}{' '}
+                            {(Array.isArray(w.exercises) ? w.exercises.length : 0) === 1 ? 'exercise' : 'exercises'}
+                          </span>
+                          <span className="text-[#E11D48] font-bold">Tap for Breakdown →</span>
+                        </div>
+                      </button>
+
+                      {wId && (
+                        <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.06] flex flex-wrap items-center justify-end gap-2">
+                          {confirmingDelete ? (
+                            <>
+                              <span className="text-[11px] font-bold text-[#E11D48] mr-auto">
+                                Delete workout?
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteConfirmId(null)}
+                                className="min-h-[36px] px-3 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] text-xs font-bold cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleConfirmDeleteWorkout(wId)}
+                                className="min-h-[36px] px-3 rounded-xl bg-[#E11D48] text-white text-xs font-extrabold cursor-pointer"
+                              >
+                                Confirm
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openEditWorkout(w)}
+                                aria-label={`Edit ${w.title}`}
+                                className="min-h-[36px] px-3 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/10 hover:border-[#22D3EE] text-xs font-bold flex items-center gap-1 cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5 text-[#22D3EE]" />
+                                <span>Edit</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteConfirmId(wId)}
+                                aria-label={`Delete ${w.title}`}
+                                className="min-h-[36px] px-3 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/10 hover:border-[#E11D48] text-xs font-bold text-[#E11D48] flex items-center gap-1 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Delete</span>
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -1398,15 +1513,211 @@ export const ProgressView: React.FC = () => {
               })}
             </div>
 
-            <button
-              type="button"
-              onClick={() => handleRepeatWorkout(replayWorkout)}
-              className="w-full min-h-[48px] rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold uppercase tracking-wide flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Play className="w-4 h-4 fill-current" />
-              <span>Repeat This Session</span>
-            </button>
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => handleRepeatWorkout(replayWorkout)}
+                className="w-full min-h-[48px] rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold uppercase tracking-wide flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>Repeat This Session</span>
+              </button>
+
+              {replayWorkout.id && (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openEditWorkout(replayWorkout)}
+                    className="min-h-[44px] rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5 text-[#22D3EE]" />
+                    <span>Edit Workout</span>
+                  </button>
+
+                  {deleteConfirmId === replayWorkout.id ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleConfirmDeleteWorkout(replayWorkout.id!)}
+                      className="min-h-[44px] rounded-xl bg-[#E11D48] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Confirm Delete</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteConfirmId(replayWorkout.id!)}
+                      className="min-h-[44px] rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-xs font-extrabold text-[#E11D48] flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
+        </div>
+      )}
+
+      {/* EDIT WORKOUT MODAL */}
+      {editingWorkout && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 p-4 flex items-center justify-center"
+          onClick={() => setEditingWorkout(null)}
+        >
+          <form
+            onSubmit={handleSaveWorkoutEdit}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-3xl bg-[#FFFFFF] dark:bg-[#151C28] border border-white/15 p-5 sm:p-6 space-y-4 shadow-2xl max-h-[88vh] overflow-y-auto"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#22D3EE]">
+                  Edit Completed Session · {editingWorkout.dateStr}
+                </div>
+                <h3 className="font-display text-2xl font-extrabold uppercase mt-0.5">
+                  Update Workout Log
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingWorkout(null)}
+                aria-label="Close edit workout modal"
+                className="min-h-[44px] min-w-[44px] rounded-xl bg-black/5 dark:bg-white/10 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="sm:col-span-2">
+                <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">
+                  Session Title
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={100}
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm font-bold"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">
+                  Duration (min)
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  max={360}
+                  value={editDuration}
+                  onChange={(e) => setEditDuration(e.target.value)}
+                  className="w-full min-h-[44px] mt-1 px-3 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/10 dark:border-white/10 text-sm font-mono-tabular font-bold"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="text-[11px] font-bold uppercase text-[#475569] dark:text-[#94A3B8]">
+                Exercises ({editExercises.length})
+              </div>
+              {editExercises.map((ex, idx) => (
+                <div
+                  key={`${ex.exerciseId}-${idx}`}
+                  className="p-3 rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/[0.06] dark:border-white/10 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold truncate">{ex.name}</span>
+                    {editExercises.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditExercises((prev) => prev.filter((_, rowIdx) => rowIdx !== idx))
+                        }
+                        aria-label={`Remove ${ex.name}`}
+                        className="min-h-[32px] min-w-[32px] rounded-lg bg-[#E11D48]/10 text-[#E11D48] flex items-center justify-center cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="text-[10px] font-bold uppercase text-[#64748B]">Sets</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={ex.setsCompleted}
+                        onChange={(e) => {
+                          const v = Math.max(1, Math.min(50, Math.round(Number(e.target.value) || 1)));
+                          setEditExercises((prev) =>
+                            prev.map((row, rIdx) => (rIdx === idx ? { ...row, setsCompleted: v } : row))
+                          );
+                        }}
+                        className="w-full min-h-[38px] mt-0.5 px-2.5 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/10 text-xs font-mono-tabular font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold uppercase text-[#64748B]">
+                        {ex.isHold || ex.movementType === 'hold' ? 'Sec' : 'Reps'}
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={200}
+                        value={ex.repsPerSet}
+                        onChange={(e) => {
+                          const v = Math.max(1, Math.min(200, Math.round(Number(e.target.value) || 1)));
+                          setEditExercises((prev) =>
+                            prev.map((row, rIdx) => (rIdx === idx ? { ...row, repsPerSet: v } : row))
+                          );
+                        }}
+                        className="w-full min-h-[38px] mt-0.5 px-2.5 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/10 text-xs font-mono-tabular font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold uppercase text-[#64748B]">Weight (kg)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={1000}
+                        step={0.5}
+                        value={ex.weightKg ?? 0}
+                        onChange={(e) => {
+                          const v = Math.max(0, Math.min(1000, Number(e.target.value) || 0));
+                          setEditExercises((prev) =>
+                            prev.map((row, rIdx) => (rIdx === idx ? { ...row, weightKg: v } : row))
+                          );
+                        }}
+                        className="w-full min-h-[38px] mt-0.5 px-2.5 rounded-xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/10 dark:border-white/10 text-xs font-mono-tabular font-bold"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setEditingWorkout(null)}
+                className="min-h-[46px] rounded-2xl bg-[#F4F7FA] dark:bg-[#0B0F17] text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit || editExercises.length === 0}
+                className="min-h-[46px] rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold uppercase tracking-wide cursor-pointer disabled:opacity-50"
+              >
+                {savingEdit ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
