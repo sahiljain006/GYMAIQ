@@ -2,6 +2,7 @@ import React from 'react';
 import { useGym } from '../context/GymContext';
 import { ExerciseStage3D } from './three/ExerciseStage3D';
 import { EXERCISES, MUSCLE_METADATA } from '../data/exercises';
+import { EquipmentCategory, Exercise } from '../types/gym';
 import {
   estimateSetDurationSeconds,
   formatExercisePrescription,
@@ -44,6 +45,12 @@ export const ExerciseInspectModal: React.FC = () => {
     updateActiveWorkout,
   } = useGym();
 
+  const [selectedVariationName, setSelectedVariationName] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    setSelectedVariationName(null);
+  }, [inspectedExercise?.id]);
+
   if (!inspectedExercise) return null;
 
   const isSaved = (Array.isArray(profile.savedExerciseIds) ? profile.savedExerciseIds : []).includes(
@@ -75,6 +82,21 @@ export const ExerciseInspectModal: React.FC = () => {
   );
   const similarAlternatives = [...primaryMatches, ...secondaryBodyPartMatches].slice(0, 3);
   const variations = Array.isArray(inspectedExercise.variations) ? inspectedExercise.variations : [];
+  const activeVariation = variations.find((v) => v.name === selectedVariationName) || null;
+  const effectiveExercise: Exercise = activeVariation
+    ? {
+        ...inspectedExercise,
+        name: activeVariation.name,
+        difficulty: activeVariation.difficulty || inspectedExercise.difficulty,
+        equipment: activeVariation.equipment
+          ? (activeVariation.equipment
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean) as EquipmentCategory[])
+          : inspectedExercise.equipment,
+        animationKey: activeVariation.animationKey || inspectedExercise.animationKey,
+      }
+    : inspectedExercise;
 
   const isCurrentActiveExercise = Boolean(
     activeWorkout &&
@@ -147,7 +169,7 @@ export const ExerciseInspectModal: React.FC = () => {
               <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#475569] dark:text-[#94A3B8]">
                 <span className="font-bold text-[#E11D48] whitespace-nowrap shrink-0">{primaryRegion}</span>
                 <span aria-hidden="true" className="shrink-0">·</span>
-                <span className="whitespace-nowrap shrink-0">{inspectedExercise.difficulty}</span>
+                <span className="whitespace-nowrap shrink-0">{effectiveExercise.difficulty}</span>
                 {inspectedExercise.demoType === 'guide' && (
                   <>
                     <span aria-hidden="true" className="shrink-0">·</span>
@@ -157,10 +179,10 @@ export const ExerciseInspectModal: React.FC = () => {
                   </>
                 )}
                 <span aria-hidden="true" className="shrink-0">·</span>
-                <span className="truncate">{(inspectedExercise.equipment || []).join(', ')}</span>
+                <span className="truncate">{(effectiveExercise.equipment || []).join(', ')}</span>
               </div>
               <h2 className="font-display text-xl sm:text-3xl font-bold uppercase tracking-tight mt-0.5 line-clamp-2 leading-tight">
-                {inspectedExercise.name}
+                {effectiveExercise.name}
               </h2>
             </div>
           </div>
@@ -194,9 +216,12 @@ export const ExerciseInspectModal: React.FC = () => {
           {/* Left Column: Unblocked 3D Stage & Quick Facts */}
           <div className="lg:col-span-7 space-y-4">
             <ExerciseStage3D
-              exercise={inspectedExercise}
+              exercise={effectiveExercise}
               theme={theme}
-              bodyweightOnly={trainLocation === 'Home'}
+              bodyweightOnly={
+                trainLocation === 'Home' &&
+                effectiveExercise.equipment.every((eq) => /bodyweight|no equipment/i.test(eq))
+              }
               heightClass="h-[270px] sm:h-[360px]"
             />
 
@@ -266,35 +291,55 @@ export const ExerciseInspectModal: React.FC = () => {
               </div>
               {variations.length > 0 && (
                 <div className="space-y-1.5 pt-1">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
-                    Equipment &amp; Technique Variations
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
+                      Equipment &amp; Technique Variations (Tap to preview)
+                    </div>
+                    {activeVariation && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedVariationName(null)}
+                        className="text-[11px] font-bold text-[#E11D48] hover:underline cursor-pointer"
+                      >
+                        Reset to {inspectedExercise.name}
+                      </button>
+                    )}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {variations.map((v) => (
-                      <div
-                        key={v.name}
-                        className="p-2.5 rounded-xl bg-white dark:bg-[#151C28] border border-black/5 dark:border-white/10 text-xs"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-[#0B0F17] dark:text-[#F4F7FA]">{v.name}</span>
-                          {v.difficulty && (
-                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10 text-[#475569] dark:text-[#94A3B8] shrink-0">
-                              {v.difficulty}
-                            </span>
-                          )}
-                        </div>
-                        {v.equipment && (
-                          <div className="text-[11px] text-[#0e7490] dark:text-[#22D3EE] mt-0.5 font-medium">
-                            Gear: {v.equipment}
+                    {variations.map((v) => {
+                      const isSelected = selectedVariationName === v.name;
+                      return (
+                        <button
+                          key={v.name}
+                          type="button"
+                          onClick={() => setSelectedVariationName(isSelected ? null : v.name)}
+                          className={`p-2.5 rounded-xl border text-xs text-left cursor-pointer transition-colors ${
+                            isSelected
+                              ? 'bg-[#E11D48]/10 border-[#E11D48] dark:bg-[#E11D48]/15'
+                              : 'bg-white dark:bg-[#151C28] border-black/5 dark:border-white/10 hover:border-[#E11D48]/50'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-[#0B0F17] dark:text-[#F4F7FA]">{v.name}</span>
+                            {v.difficulty && (
+                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10 text-[#475569] dark:text-[#94A3B8] shrink-0">
+                                {v.difficulty}
+                              </span>
+                            )}
                           </div>
-                        )}
-                        {v.note && (
-                          <p className="text-[11px] text-[#475569] dark:text-[#94A3B8] mt-1 leading-snug">
-                            {v.note}
-                          </p>
-                        )}
-                      </div>
-                    ))}
+                          {v.equipment && (
+                            <div className="text-[11px] text-[#0e7490] dark:text-[#22D3EE] mt-0.5 font-medium">
+                              Gear: {v.equipment}
+                            </div>
+                          )}
+                          {v.note && (
+                            <p className="text-[11px] text-[#475569] dark:text-[#94A3B8] mt-1 leading-snug">
+                              {v.note}
+                            </p>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}

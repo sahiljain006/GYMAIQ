@@ -105,6 +105,7 @@ export const ProgressView: React.FC = () => {
     profile,
     theme,
     activeSection,
+    inspectedExercise,
     workoutHistory,
     activeWorkoutPlan,
     measurements,
@@ -1245,6 +1246,7 @@ export const ProgressView: React.FC = () => {
 
               <div className="rounded-2xl overflow-hidden border border-black/10 dark:border-white/10">
                 <AnatomyViewer3D
+                  active={activeSection === 'progress' && tab === 'goallab' && !inspectedExercise}
                   theme={theme}
                   selectedMuscle={selectedGoal.targetMuscles?.[0] || 'chest'}
                   onSelectMuscle={(m) => jumpToMuscleExercises(muscleIdToRegion(m), m)}

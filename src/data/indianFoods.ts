@@ -84,7 +84,7 @@ export const FOOD_DATABASE: FoodItem[] = [
     fiberG: 1.5,
     budgetFriendly: true,
     allergens: [],
-    notes: 'Calories vary with oil/ghee used on tawa. Pair with sambar and paneer or egg whites.',
+    notes: 'Calories vary with oil used on tawa. Pair with vegetable sambar, roasted chana, or tofu.',
   },
   {
     id: 'cooked-rice',
@@ -266,7 +266,7 @@ export const FOOD_DATABASE: FoodItem[] = [
     fiberG: 5.0,
     budgetFriendly: true,
     allergens: [],
-    notes: 'Sustained-release beta-glucan fiber carbs; ideal with milk or water.',
+    notes: 'Sustained-release beta-glucan fiber carbs; cook with water or plant-based milk to taste.',
   },
   {
     id: 'milk',

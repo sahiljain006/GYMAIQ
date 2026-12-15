@@ -70,6 +70,13 @@ if (typeof window !== 'undefined') {
       // Ignore storage access errors
     }
 
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController) {
+        void reloadOnceForStaleAssets();
+      }
+    });
+
     const updateSW = registerSW({
       immediate: true,
       onNeedRefresh() {

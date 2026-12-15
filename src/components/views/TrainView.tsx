@@ -144,6 +144,7 @@ export const TrainView: React.FC = () => {
   const {
     theme,
     profile,
+    activeSection,
     scannedEquipment,
     setScannedEquipment,
     trainSubMode,
@@ -1534,6 +1535,7 @@ export const TrainView: React.FC = () => {
                   {currentCatalogExercise ? (
                     <ExerciseStage3D
                       exercise={currentCatalogExercise}
+                      active={activeSection === 'train' && trainSubMode === 'live' && !inspectedExercise}
                       theme={theme}
                       bodyweightOnly={activeWorkout.location === 'Home'}
                       heightClass="h-[270px] sm:h-[360px]"

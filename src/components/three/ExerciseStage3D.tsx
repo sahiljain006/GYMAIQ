@@ -8,6 +8,7 @@ import { MUSCLE_METADATA } from '../../data/exercises';
 import { AthleticRig, buildAthleticHumanRig } from './buildAthleticHumanRig';
 import { applyExercisePose, MovementPhase } from './exerciseKinematics';
 import { getExerciseCameraSpec } from './InlineExerciseDemo3D';
+import { ExerciseFallbackSvg2D } from './AnatomyFallback2D';
 import { Activity, ArrowLeft, ChevronDown, ChevronUp, Maximize2, Minimize2, Pause, Play, RotateCcw } from 'lucide-react';
 
 type CameraPreset = 'front' | 'side' | 'back' | 'default';
@@ -17,6 +18,7 @@ interface ExerciseStage3DProps {
   theme: 'dark' | 'light';
   bodyweightOnly?: boolean;
   heightClass?: string;
+  active?: boolean;
 }
 
 function detectSoftwareWebGL(): boolean {
@@ -39,6 +41,7 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
   theme,
   bodyweightOnly = false,
   heightClass = 'h-[300px] sm:h-[360px]',
+  active = true,
 }) => {
   const stageWrapperRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -111,6 +114,7 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
   }, []);
 
   useEffect(() => {
+    if (!active) return;
     const mountEl = containerRef.current;
     if (!mountEl) return;
 
@@ -122,9 +126,18 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
         powerPreference: 'high-performance',
       });
     } catch {
-      setWebglError(true);
-      return;
+      try {
+        renderer = new THREE.WebGLRenderer({
+          antialias: false,
+          powerPreference: 'default',
+          failIfMajorPerformanceCaveat: false,
+        });
+      } catch {
+        setWebglError(true);
+        return;
+      }
     }
+    setWebglError(false);
 
     const width = mountEl.clientWidth || 560;
     const height = mountEl.clientHeight || 340;
@@ -232,7 +245,11 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
       e.preventDefault();
       setWebglError(true);
     };
+    const handleContextRestored = () => {
+      setWebglError(false);
+    };
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
+    renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
 
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -305,8 +322,13 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
       clearTimeout(frameId);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
       controls.dispose();
       rig.dispose();
+      rigRef.current = null;
+      sceneRef.current = null;
+      cameraRef.current = null;
+      controlsRef.current = null;
       floorGeo.dispose();
       floorMat.dispose();
       ringGeo.dispose();
@@ -314,7 +336,7 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
       envTexture.dispose();
       renderer.dispose();
     };
-  }, []);
+  }, [active]);
 
   useEffect(() => {
     const rig = rigRef.current;
@@ -425,10 +447,13 @@ export const ExerciseStage3D: React.FC<ExerciseStage3DProps> = ({
         } rounded-2xl overflow-hidden border border-black/10 dark:border-white/10 bg-[#F4F7FA] dark:bg-[#0B0F17]`}
       >
         {webglError ? (
-          <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center">
-            <p className="font-display text-lg font-bold">{exercise.name}</p>
-            <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">{exercise.correctMovement}</p>
-          </div>
+          <ExerciseFallbackSvg2D
+            exerciseName={exercise.name}
+            animationKey={exercise.animationKey}
+            targetMuscle={exercise.targetMuscle}
+            movementCue={exercise.visualCues?.[0] || exercise.correctMovement}
+            theme={theme}
+          />
         ) : (
           <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
         )}

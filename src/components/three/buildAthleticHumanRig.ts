@@ -39,6 +39,9 @@ export interface AthleticRig {
     handGripper: THREE.Group;
     inclineBench: THREE.Group;
     legPressSled: THREE.Group;
+    stepBox: THREE.Group;
+    legRollerPad: THREE.Group;
+    chestPressMachine: THREE.Group;
   };
   materials: {
     baseBody: THREE.MeshStandardMaterial;
@@ -752,6 +755,29 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
   legPressSled.visible = false;
   root.add(legPressSled);
 
+  // Elevated plyometric step box (for step-ups, deficit calf work, incline/decline pushups)
+  const stepBox = new THREE.Group();
+  stepBox.add(createStructuralMesh(new THREE.BoxGeometry(0.54, 0.22, 0.38), shortsMat, [0, 0.11, 0]));
+  stepBox.add(createStructuralMesh(new THREE.BoxGeometry(0.56, 0.024, 0.40), primaryHighlight, [0, 0.215, 0]));
+  stepBox.visible = false;
+  root.add(stepBox);
+
+  // Leg Extension / Seated Leg Curl pivoting foam ankle roller + machine seat frame
+  const legRollerPad = new THREE.Group();
+  legRollerPad.add(createStructuralMesh(new THREE.CylinderGeometry(0.048, 0.048, 0.46, 14), benchPadMat, [0, 0, 0], [0, 0, Math.PI / 2]));
+  legRollerPad.add(createStructuralMesh(new THREE.CylinderGeometry(0.052, 0.052, 0.06, 14), primaryHighlight, [0, 0, 0], [0, 0, Math.PI / 2]));
+  legRollerPad.visible = false;
+  root.add(legRollerPad);
+
+  // Chest Press Machine frame (back pad + twin pressing arm handles tracked dynamically)
+  const chestPressMachine = new THREE.Group();
+  chestPressMachine.add(createStructuralMesh(new THREE.BoxGeometry(0.36, 0.62, 0.08), benchPadMat, [0, 0.86, -0.22]));
+  chestPressMachine.add(createStructuralMesh(new THREE.BoxGeometry(0.36, 0.08, 0.44), benchPadMat, [0, 0.46, 0.02]));
+  chestPressMachine.add(createStructuralMesh(new THREE.BoxGeometry(0.10, 0.92, 0.10), shortsMat, [0, 0.48, -0.29]));
+  chestPressMachine.add(createStructuralMesh(new THREE.BoxGeometry(0.52, 0.04, 0.56), shortsMat, [0, 0.02, -0.04]));
+  chestPressMachine.visible = false;
+  root.add(chestPressMachine);
+
   const pullupBar = new THREE.Group();
   pullupBar.add(createStructuralMesh(new THREE.CylinderGeometry(0.018, 0.018, 1.25, 14), steelMat, [0, 2.38, 0], [0, 0, Math.PI / 2]));
   for (const s of [-1, 1]) {
@@ -900,6 +926,9 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
     bench.visible = false;
     inclineBench.visible = false;
     legPressSled.visible = false;
+    stepBox.visible = false;
+    legRollerPad.visible = false;
+    chestPressMachine.visible = false;
     pullupBar.visible = false;
     mat.visible = false;
     cableHandleL.visible = false;
@@ -911,7 +940,12 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
     bench.rotation.set(0, 0, 0);
     bench.position.set(0, 0, 0);
     inclineBench.position.set(0, 0, 0);
+    inclineBench.rotation.set(0, 0, 0);
     legPressSled.position.set(0, 0.9, 0.72);
+    stepBox.position.set(0, 0, 0);
+    stepBox.rotation.set(0, 0, 0);
+    legRollerPad.position.set(0, 0.35, 0.45);
+    chestPressMachine.position.set(0, 0, 0);
   }
 
   function dispose() {
@@ -959,6 +993,9 @@ export function buildAthleticHumanRig(theme: 'dark' | 'light'): AthleticRig {
       handGripper,
       inclineBench,
       legPressSled,
+      stepBox,
+      legRollerPad,
+      chestPressMachine,
     },
     materials: {
       baseBody,

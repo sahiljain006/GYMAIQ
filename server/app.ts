@@ -305,6 +305,9 @@ const VERIFIED_FOOD_SUMMARY = FOOD_DATABASE.map((f) => ({
   id: f.id,
   name: f.name,
   dietType: f.dietType,
+  vegan: Boolean(f.vegan),
+  jain: Boolean(f.jain),
+  allergens: f.allergens || [],
   servingSize: f.servingSize,
   calories: f.calories,
   proteinG: f.proteinG,
@@ -410,8 +413,18 @@ function normalizeStructuredExercises(items: unknown) {
   return result.slice(0, 6);
 }
 
-const COMPACT_FOOD_LIST = FOOD_DATABASE.slice(0, 24)
-  .map((f) => `${f.name} (${f.dietType}, ${f.servingSize}): ${f.calories}kcal, P${f.proteinG}g C${f.carbsG}g F${f.fatsG}g`)
+const COMPACT_FOOD_LIST = FOOD_DATABASE
+  .map((f) => {
+    const tags = [
+      f.dietType,
+      f.vegan ? 'VEGAN' : null,
+      f.jain ? 'JAIN' : null,
+      f.allergens?.length ? `allergens:${f.allergens.join('/')}` : 'allergens:none',
+    ]
+      .filter(Boolean)
+      .join(', ');
+    return `${f.name} [${tags}] (${f.servingSize}): ${f.calories}kcal, P${f.proteinG}g C${f.carbsG}g F${f.fatsG}g`;
+  })
   .join('\n');
 
 const VALID_MUSCLE_IDS = new Set([
@@ -699,7 +712,12 @@ RULES:
 - TIMED HOLD RULE: For any exercise marked "HOLD (Xs)" in CATALOG (such as forearm-plank, side-plank-hold, bodyweight-forearm-hold), output "movementType": "hold", "durationSeconds": 20..60 (realistic seconds, e.g. 30 or 45), and set "reps" equal to those hold seconds — NEVER output 1 for a hold!
 - STRICT EQUIPMENT RULE: ONLY select "exerciseId" from CATALOG that the user can perform with their location/equipment (if home with no equipment, strictly choose Bodyweight / No equipment moves; if multi-equipment move needs Bench + Dumbbells, ensure user has all listed gear).
 - NUTRITION STRICTNESS: Populate "mealPlan" ONLY when the user explicitly asks about diet, meals, protein, calories, nutrition, or food. For exercise-only or workout-only prompts, ALWAYS set "mealPlan": [].
-- For nutrition/diet/meal/protein/calorie requests: respect DIET and ALLERGIES, populate 1-4 balanced items in "mealPlan" grounded in FOODS.
+- STRICT DIETARY & ALLERGY COMPLIANCE: Respect DIET and ALLERGIES with zero exceptions.
+  * If DIET is Vegan: STRICTLY plant-based only (must match [VEGAN] items or 100% plant ingredients); NEVER suggest milk, curd/dahi, paneer, ghee, butter, cheese, whey, eggs, honey, meat, or fish.
+  * If DIET is Jain: strictly vegetarian with ZERO onion, garlic, potato, sweet potato, or other root vegetables (prefer [JAIN] items); never eggs/meat/fish.
+  * If DIET is Vegetarian: zero eggs, meat, poultry, or fish. If Eggetarian: zero meat/poultry/fish.
+  * Never suggest any food matching ALLERGIES (e.g. dairy, nuts, peanuts, soy, gluten, eggs, fish).
+- EVIDENCE & HONESTY RULES: Never claim "spot reduction" works (e.g. never say crunches burn belly fat locally; explain overall calorie deficit + core strength). Never fabricate or assume past workouts/PRs if RECENT WORKOUTS is "None".
 - For muscle anatomy / body-part requests: populate "muscleFocus" using ONLY one of: ${Array.from(VALID_MUSCLE_IDS).join(', ')}.
 - Leave unused arrays empty []. Never invent exerciseIds not in CATALOG.
 
@@ -838,8 +856,9 @@ RULES:
 3. For timed HOLD exercises marked "HOLD (Xs)" in CATALOG (like forearm-plank, side-plank-hold, bodyweight-forearm-hold), set "reps" and "durationSeconds" to realistic seconds (e.g. 30 or 45), NEVER 1.
 4. For follow-up adjustments (like making an exercise easier or shorter), refer to CONVERSATION HISTORY and adjust only the requested exercise.
 5. ONLY populate "mealPlan" if the user explicitly asks about food, diet, meals, protein, or calories; for workout-only questions, set "mealPlan": [].
-6. When diet/nutrition applies, respect DIET and ALLERGIES, populate "mealPlan" grounded in FOODS, and include "hydrationTip".
-7. When a specific muscle group or anatomy question is asked, set "muscleFocus" using ONLY one of: ${Array.from(VALID_MUSCLE_IDS).join(', ')}.
+6. When diet/nutrition applies, strictly obey DIET & ALLERGIES: Vegan = ZERO dairy/curd/paneer/milk/ghee/whey/eggs/honey/meat/fish (only [VEGAN] plant foods); Jain = ZERO onion/garlic/root veg/eggs/meat/fish (prefer [JAIN] items); Vegetarian = zero eggs/meat/fish. Never include allergens listed in ALLERGIES.
+7. Never claim spot reduction works (state that fat loss comes from overall energy balance, while targeted exercises build muscle) and never invent past workouts/PRs when RECENT WORKOUTS is "None".
+8. When a specific muscle group or anatomy question is asked, set "muscleFocus" using ONLY one of: ${Array.from(VALID_MUSCLE_IDS).join(', ')}.
 
 CATALOG:
 ${COMPACT_EXERCISE_LIST}
@@ -1031,16 +1050,29 @@ ${COMPACT_EXERCISE_LIST}`;
 
       const ai = getGeminiClient();
 
+      const dietLower = dietType.toLowerCase();
+      const budgetHint = dietLower.includes('vegan')
+        ? 'YES (prioritize affordable 100% plant-based staples like soya chunks, tofu, dal, rajma, kala chana, idli, oats, peanuts, rice, chapati — ZERO dairy/curd/paneer/ghee/eggs/honey)'
+        : dietLower.includes('jain')
+          ? 'YES (prioritize Jain staples like moong dal, paneer, curd, idli, oats, makhana, chana, rice, chapati — ZERO onion, garlic, potato, sweet potato, root vegetables, eggs, meat)'
+          : dietLower.includes('veg') && !dietLower.includes('non')
+            ? 'YES (prioritize affordable vegetarian staples like soya chunks, dal, curd, paneer, idli, oats, peanuts, rice, chapati — ZERO eggs, meat, fish)'
+            : 'YES (prioritize affordable staples like soya chunks, dal, eggs, curd, paneer, chicken, idli, oats, peanuts, rice, chapati)';
+
       const systemInstruction = `You are GYMAIQ's Sports Nutrition Planner.
 Create practical, balanced, culturally authentic meal plans with realistic Indian and everyday whole foods.
-Strictly avoid any ingredients listed in ALLERGIES.
+STRICT DIETARY RULES:
+- Vegan: 100% plant-based only. NEVER include milk, curd/dahi, paneer, ghee, butter, cheese, whey, eggs, honey, meat, poultry, or fish (choose foods with vegan: true).
+- Jain: strictly vegetarian with ZERO onion, garlic, potato, sweet potato, or other root vegetables, and ZERO eggs/meat/fish (prefer foods with jain: true).
+- Vegetarian: ZERO eggs, meat, poultry, or fish. Eggetarian: ZERO meat, poultry, or fish.
+- Strictly exclude any ingredients matching ALLERGIES.
 Use realistic nutritional values consistent with IFCT/USDA standards (label all numbers as estimates).
 Never promote extreme starvation diets, unverified supplements, or unsafe rapid weight-loss claims.`;
 
       const prompt = `USER REQUEST: ${query || 'Create a balanced daily meal plan for my fitness goal.'}
 DIETARY PREFERENCE: ${dietType}
 ALLERGIES / AVOID: ${allergies}
-BUDGET-FRIENDLY INDIAN MODE: ${budgetMode ? 'YES (prioritize affordable staples like soya chunks, dal, eggs, curd, paneer, idli, oats, peanuts, rice, chapati)' : 'Balanced'}
+BUDGET-FRIENDLY INDIAN MODE: ${budgetMode ? budgetHint : 'Balanced'}
 ESTIMATED DAILY TARGETS: ${calorieTarget} kcal, ${proteinTargetG}g protein
 
 REFERENCE FOODS:
@@ -1302,25 +1334,32 @@ ${COMPACT_EXERCISE_LIST}`;
       const musclesTrained = Array.isArray(parsed.musclesTrained)
         ? parsed.musclesTrained.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, 6)
         : [];
+      const isUncertain =
+        Boolean(parsed.isUncertain) || (detectedItems.length === 0 && matchedEquipmentCategories.length === 0);
       const detectedEquipmentName =
         typeof parsed.detectedEquipmentName === 'string' && parsed.detectedEquipmentName.trim()
           ? parsed.detectedEquipmentName.trim().slice(0, 90)
-          : detectedItems[0] || matchedEquipmentCategories[0] || 'Unknown Equipment';
+          : detectedItems[0] || matchedEquipmentCategories[0] || 'Equipment not clearly identified';
       const purpose =
         typeof parsed.purpose === 'string' && parsed.purpose.trim()
           ? parsed.purpose.trim().slice(0, 240)
           : typeof parsed.summary === 'string' && parsed.summary.trim()
             ? parsed.summary.trim().slice(0, 240)
-            : 'Builds strength and muscular control with guided resistance.';
-      const isUncertain =
-        Boolean(parsed.isUncertain) || (detectedItems.length === 0 && matchedEquipmentCategories.length === 0);
+            : isUncertain && matchedEquipmentCategories.length === 0
+              ? 'Could not clearly recognize workout equipment in this photo. Retake with better lighting or select your gear manually below.'
+              : 'Builds strength and muscular control with guided resistance.';
 
       res.json({
         detectedEquipmentName,
         purpose,
-        musclesTrained,
-        detectedItems: detectedItems.length > 0 ? detectedItems : [detectedEquipmentName],
-        matchedEquipmentCategories: matchedEquipmentCategories.length > 0 ? matchedEquipmentCategories : ['Bodyweight'],
+        musclesTrained: isUncertain && matchedEquipmentCategories.length === 0 ? [] : musclesTrained,
+        detectedItems:
+          detectedItems.length > 0
+            ? detectedItems
+            : matchedEquipmentCategories.length > 0
+              ? [detectedEquipmentName]
+              : [],
+        matchedEquipmentCategories,
         summary: typeof parsed.summary === 'string' && parsed.summary.trim() ? parsed.summary : purpose,
         isUncertain,
         uncertaintyReason:

@@ -52,16 +52,36 @@ import {
 
 const STARTER_PROMPTS = [
   'What should I train today?',
-  '15-min home leg workout, no equipment',
-  'High-protein Indian veg meal plan',
-  'Jain high-protein post-workout dinner',
-  'How can I build visible abs?',
-  '30-min fat loss conditioning plan',
-  '4-day muscle building split for dumbbells',
-  'Fix lower-back strain during deadlifts',
-  '10-min hip and shoulder mobility warmup',
-  'Best cable alternatives for pull-ups',
+  'Can you create a workout based on my goals?',
+  'How can I build muscle at home?',
+  'What should I eat before and after training?',
+  'Can you create a weekly gym routine?',
+  'How can I improve my exercise form?',
+  'What can I train with only dumbbells?',
+  'Can you suggest a 15-minute workout?',
+  'How can I improve my strength and endurance?',
+  'How should I plan my rest and recovery?',
 ];
+
+const DEFAULT_GYM_EQUIPMENT = [
+  'Bodyweight',
+  'Dumbbells',
+  'Barbell',
+  'Cables',
+  'Machines',
+  'Pull-Up Bar',
+  'Bench',
+  'Kettlebell',
+];
+
+function shuffleIndices(list: number[]): number[] {
+  const arr = [...list];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
 
 const FOLLOW_UP_CHIPS = [
   'Make it shorter',
@@ -205,10 +225,12 @@ export const AiCoachView: React.FC = () => {
   const [swappingId, setSwappingId] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
-  const [promptOffset, setPromptOffset] = useState(0);
+  const [visiblePromptIndices, setVisiblePromptIndices] = useState<number[]>([0, 1, 2, 3]);
+  const remainingPromptDeckRef = useRef<number[]>([4, 5, 6, 7, 8, 9]);
   const [savingRoutineMsgIdx, setSavingRoutineMsgIdx] = useState<number | null>(null);
   const [loggedMealKeys, setLoggedMealKeys] = useState<Record<string, boolean>>({});
   const [speechSupported] = useState(() => Boolean(getSpeechRecognitionCtor()));
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   const inFlightRef = useRef<boolean>(false);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -217,14 +239,53 @@ export const AiCoachView: React.FC = () => {
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const safeMessages = Array.isArray(coachMessages) ? coachMessages : [];
-  const visibleStarterPrompts = Array.from({ length: 4 }, (_, idx) =>
-    STARTER_PROMPTS[(promptOffset + idx) % STARTER_PROMPTS.length]
-  );
+  const visibleStarterPrompts = visiblePromptIndices.map((idx) => STARTER_PROMPTS[idx]);
   const activeGearList = Array.isArray(scannedEquipment)
     ? scannedEquipment.filter((g) => g && g !== 'All equipment')
     : [];
-  const safeEquipmentDisplay = activeGearList.length > 0 ? activeGearList : ['Bodyweight'];
+  const safeEquipmentDisplay =
+    activeGearList.length > 0
+      ? activeGearList
+      : trainLocation === 'Home'
+        ? ['Bodyweight']
+        : DEFAULT_GYM_EQUIPMENT;
   const safeHistory = Array.isArray(workoutHistory) ? workoutHistory : [];
+
+  const handleShuffleStarterPrompts = () => {
+    const currentSet = new Set(visiblePromptIndices);
+    let queue = remainingPromptDeckRef.current.filter((idx) => !currentSet.has(idx));
+    const nextBatch: number[] = [];
+
+    while (nextBatch.length < 4 && queue.length > 0) {
+      nextBatch.push(queue.shift()!);
+    }
+
+    if (nextBatch.length < 4) {
+      const pickedSet = new Set(nextBatch);
+      const freshPool = shuffleIndices(
+        STARTER_PROMPTS.map((_, idx) => idx).filter((idx) => !pickedSet.has(idx))
+      );
+      const nonRepeatingFirst = freshPool.filter((idx) => !currentSet.has(idx));
+      const remainingPool = freshPool.filter((idx) => currentSet.has(idx));
+      queue = [...nonRepeatingFirst, ...remainingPool];
+      while (nextBatch.length < 4 && queue.length > 0) {
+        nextBatch.push(queue.shift()!);
+      }
+    }
+
+    remainingPromptDeckRef.current = queue;
+    setVisiblePromptIndices(nextBatch);
+  };
+
+  useEffect(() => {
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    if (!vv) return;
+    const onResize = () => {
+      setKeyboardOpen(window.innerHeight - vv.height > 140);
+    };
+    vv.addEventListener('resize', onResize);
+    return () => vv.removeEventListener('resize', onResize);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -605,7 +666,7 @@ export const AiCoachView: React.FC = () => {
             <div className="pt-1">
               <button
                 type="button"
-                onClick={() => setPromptOffset((prev) => (prev + 4) % STARTER_PROMPTS.length)}
+                onClick={handleShuffleStarterPrompts}
                 className="min-h-[40px] px-4 py-1.5 rounded-xl bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/[0.08] dark:border-white/10 hover:border-[#E11D48] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer text-[#0B0F17] dark:text-[#F4F7FA]"
               >
                 <RefreshCw className="w-3.5 h-3.5 text-[#22D3EE]" />
@@ -969,7 +1030,9 @@ export const AiCoachView: React.FC = () => {
           e.preventDefault();
           void handleSend();
         }}
-        className="sticky bottom-24 md:bottom-4 z-20 flex items-center gap-2 p-2 rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/15 dark:border-white/15 shadow-xl"
+        className={`sticky ${
+          keyboardOpen ? 'bottom-2' : 'bottom-[60px]'
+        } md:bottom-4 z-20 flex items-center gap-2 p-2 rounded-2xl bg-[#FFFFFF] dark:bg-[#151C28] border border-black/15 dark:border-white/15 shadow-xl`}
       >
         {speechSupported && (
           <button

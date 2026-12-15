@@ -12,7 +12,7 @@
       "destination": "/api/index?__route=$1"
     },
     {
-      "source": "/((?!api/|_vercel/|assets/|src/assets/|sw\\.js$|registerSW\\.js$|workbox-.*\\.js$|manifest\\.webmanifest$|favicon\\.ico$|icon\\.svg$|apple-touch-icon\\.png$|pwa-.*\\.png$).*)",
+      "source": "/((?!api/|_vercel/|assets/|src/assets/|sw\\.js$|registerSW\\.js$|workbox-.*\\.js$|manifest\\.webmanifest$|robots\\.txt$|sitemap\\.xml$|favicon\\.ico$|icon\\.svg$|apple-touch-icon\\.png$|pwa-.*\\.png$).*)",
       "destination": "/index.html"
     }
   ],

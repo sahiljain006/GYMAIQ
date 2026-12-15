@@ -320,7 +320,13 @@ export const EquipmentScannerPanel: React.FC = () => {
 
   const purposeText = scanResult?.purpose || scanResult?.summary || '';
 
+  const hasConfidentSelection =
+    !scanResult || !scanResult.isUncertain || selectedScanCategories.length > 0 || scanConfirmed;
+
   const musclesTrainedLabels = useMemo(() => {
+    if (scanResult?.isUncertain && selectedScanCategories.length === 0) {
+      return [];
+    }
     if (Array.isArray(scanResult?.musclesTrained) && scanResult.musclesTrained.length > 0) {
       return scanResult.musclesTrained;
     }
@@ -330,7 +336,7 @@ export const EquipmentScannerPanel: React.FC = () => {
       set.add(meta ? meta.name.split('(')[0].trim() : ex.bodyPart);
     }
     return Array.from(set).slice(0, 5);
-  }, [scanResult, matchedExercises]);
+  }, [scanResult, selectedScanCategories.length, matchedExercises]);
 
   return (
     <div className="space-y-4">
@@ -565,42 +571,67 @@ export const EquipmentScannerPanel: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* 3. Explicit Confirmation CTA (Never auto-saved on uncertain scans) */}
-                    <div className="flex flex-wrap gap-2">
-                      {!scanConfirmed ? (
-                        <button
-                          type="button"
-                          onClick={handleConfirmScannedEquipment}
-                          className="flex-1 min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
-                        >
-                          <Check className="w-4 h-4" />
-                          <span>Use This Equipment</span>
-                        </button>
-                      ) : (
-                        <div className="flex-1 min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#C6F432] text-[#0B0F17] text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2">
-                          <Check className="w-4 h-4" />
-                          <span>Saved in My Equipment</span>
-                        </div>
-                      )}
-
-                      {matchedExercises.length > 0 && (
+                    {/* 3. Explicit Confirmation CTA (Never auto-saved or shown with empty uncertain gear) */}
+                    {scanResult.isUncertain && selectedScanCategories.length === 0 && !scanConfirmed ? (
+                      <div className="flex flex-wrap gap-2">
+                        {previewImage && (
+                          <button
+                            type="button"
+                            onClick={() => runScan(previewImage)}
+                            className="flex-1 min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] text-white text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+                          >
+                            <RotateCcw className="w-4 h-4" />
+                            <span>Retry Scan</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() =>
-                            startQuickWorkout(
-                              matchedExercises.slice(0, 4),
-                              `${equipmentHeading} Session`,
-                              isHomeOnlyGear ? 'Home' : 'Gym',
-                              focusMuscle === 'All' ? 'Scanned Equipment' : focusMuscle
-                            )
+                            manualGearSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
                           }
-                          className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#0B0F17] dark:bg-[#F4F7FA] text-[#F4F7FA] dark:text-[#0B0F17] text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+                          className="flex-1 min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#0B0F17] dark:bg-[#F4F7FA] text-[#F4F7FA] dark:text-[#0B0F17] text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
                         >
-                          <Play className="w-4 h-4 fill-current" />
-                          <span>Start Workout</span>
+                          <span>Choose Gear Manually</span>
                         </button>
-                      )}
-                    </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {!scanConfirmed ? (
+                          <button
+                            type="button"
+                            onClick={handleConfirmScannedEquipment}
+                            disabled={selectedScanCategories.length === 0}
+                            className="flex-1 min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#E11D48] hover:bg-[#be123c] disabled:opacity-45 text-white text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+                          >
+                            <Check className="w-4 h-4" />
+                            <span>Use This Equipment</span>
+                          </button>
+                        ) : (
+                          <div className="flex-1 min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#C6F432] text-[#0B0F17] text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2">
+                            <Check className="w-4 h-4" />
+                            <span>Saved in My Equipment</span>
+                          </div>
+                        )}
+
+                        {hasConfidentSelection && matchedExercises.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              startQuickWorkout(
+                                matchedExercises.slice(0, 4),
+                                `${equipmentHeading} Session`,
+                                isHomeOnlyGear ? 'Home' : 'Gym',
+                                focusMuscle === 'All' ? 'Scanned Equipment' : focusMuscle
+                              )
+                            }
+                            className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#0B0F17] dark:bg-[#F4F7FA] text-[#F4F7FA] dark:text-[#0B0F17] text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+                          >
+                            <Play className="w-4 h-4 fill-current" />
+                            <span>Start Workout</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

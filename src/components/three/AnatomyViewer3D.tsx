@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MuscleId } from '../../types/gym';
 import { AthleticRig, buildAthleticHumanRig } from './buildAthleticHumanRig';
+import { InteractiveAnatomySvg2D } from './AnatomyFallback2D';
 import { RotateCcw } from 'lucide-react';
 
 interface AnatomyViewer3DProps {
@@ -17,6 +18,7 @@ interface AnatomyViewer3DProps {
   initialView?: 'front' | 'back';
   autoRotatePlatform?: boolean;
   highlightLime?: boolean;
+  active?: boolean;
   onFirstDrag?: () => void;
 }
 
@@ -71,6 +73,7 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
   initialView = 'front',
   autoRotatePlatform = false,
   highlightLime = false,
+  active = true,
   onFirstDrag,
 }) => {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
@@ -120,6 +123,7 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
   }, []);
 
   useEffect(() => {
+    if (!active) return;
     const mountEl = containerRef.current;
     if (!mountEl) return;
 
@@ -136,9 +140,19 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
         alpha: heroMode,
       });
     } catch {
-      setWebglError(true);
-      return;
+      try {
+        renderer = new THREE.WebGLRenderer({
+          antialias: false,
+          powerPreference: 'default',
+          alpha: heroMode,
+          failIfMajorPerformanceCaveat: false,
+        });
+      } catch {
+        setWebglError(true);
+        return;
+      }
     }
+    setWebglError(false);
 
     const width = mountEl.clientWidth || 640;
     const height = mountEl.clientHeight || 420;
@@ -398,12 +412,21 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
     controls.addEventListener('change', requestRender);
 
     const raycaster = new THREE.Raycaster();
-    raycaster.layers.set(1);
+    raycaster.layers.enableAll();
     const pointer = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
 
     const handlePointerDown = (e: PointerEvent) => {
       pointerDownPos = { x: e.clientX, y: e.clientY };
+    };
+
+    const isObjectHierarchyVisible = (obj: THREE.Object3D | null): boolean => {
+      let cur: THREE.Object3D | null = obj;
+      while (cur) {
+        if (!cur.visible) return false;
+        cur = cur.parent;
+      }
+      return true;
     };
 
     const handlePointerUp = (e: PointerEvent) => {
@@ -413,9 +436,10 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(rig.allClickableMuscles, false);
-      if (hits.length > 0) {
-        const mId = hits[0].object.userData.muscleId as MuscleId | undefined;
+      const hits = raycaster.intersectObjects([rig.root], true);
+      const firstVisibleHit = hits.find((h) => isObjectHierarchyVisible(h.object));
+      if (firstVisibleHit) {
+        const mId = firstVisibleHit.object.userData?.muscleId as MuscleId | undefined;
         if (mId && onSelectRef.current) {
           pauseAutoRotateBriefly();
           onSelectRef.current(mId);
@@ -430,7 +454,12 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
       e.preventDefault();
       setWebglError(true);
     };
+    const handleContextRestored = () => {
+      setWebglError(false);
+      requestRender();
+    };
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
+    renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
 
     const resizeObserver = new ResizeObserver(() => {
       const w = mountEl.clientWidth;
@@ -456,8 +485,14 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
       renderer.domElement.removeEventListener('pointerup', handlePointerUp);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
       controls.dispose();
       rig.dispose();
+      rigRef.current = null;
+      sceneRef.current = null;
+      cameraRef.current = null;
+      controlsRef.current = null;
+      requestRenderRef.current = null;
       floorGeo?.dispose();
       floorMat?.dispose();
       shadowGeo?.dispose();
@@ -468,7 +503,7 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
       envTexture.dispose();
       renderer.dispose();
     };
-  }, []);
+  }, [active, heroMode, initialView]);
 
   useEffect(() => {
     const scene = sceneRef.current;
@@ -524,11 +559,17 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
     return (
       <div ref={wrapperRef} className="w-full h-full relative">
         {webglError ? (
-          <div className={`w-full ${heightClass} flex flex-col items-center justify-center p-6 text-center`}>
-            <p className="font-display text-xl font-bold tracking-tight">3D Viewport Unavailable</p>
-            <p className="text-sm text-[#475569] dark:text-[#94A3B8] mt-1 max-w-sm">
-              Use Train to browse exercises by muscle group.
-            </p>
+          <div className={`w-full ${heightClass}`}>
+            <InteractiveAnatomySvg2D
+              theme={theme}
+              selectedMuscle={selectedMuscle}
+              secondaryMuscles={secondaryMuscles}
+              onSelectMuscle={onSelectMuscle}
+              viewSide={viewSide}
+              onSwitchView={setViewSide}
+              highlightLime={highlightLime}
+              compact={compact}
+            />
           </div>
         ) : (
           <div ref={containerRef} className={`w-full ${heightClass} cursor-grab active:cursor-grabbing`} />
@@ -544,12 +585,16 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
         className={`relative w-full ${heightClass} rounded-2xl overflow-hidden border border-black/10 dark:border-white/10 bg-[#F4F7FA] dark:bg-[#0B0F17]`}
       >
         {webglError ? (
-          <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center">
-            <p className="font-display text-xl font-bold tracking-tight">3D Viewport Unavailable</p>
-            <p className="text-sm text-[#475569] dark:text-[#94A3B8] mt-1 max-w-sm">
-              Select a muscle below to explore exercises.
-            </p>
-          </div>
+          <InteractiveAnatomySvg2D
+            theme={theme}
+            selectedMuscle={selectedMuscle}
+            secondaryMuscles={secondaryMuscles}
+            onSelectMuscle={onSelectMuscle}
+            viewSide={viewSide}
+            onSwitchView={setViewSide}
+            highlightLime={highlightLime}
+            compact={compact}
+          />
         ) : (
           <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
         )}

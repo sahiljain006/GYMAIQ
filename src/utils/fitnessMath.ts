@@ -238,7 +238,8 @@ export interface DailyFuelSuggestion {
 export function getFuelMealOptions(
   profile: UserProfile,
   extraPrefs?: Partial<ExtraUserPrefs>,
-  dietOverride: FuelDietFilter = 'Auto'
+  dietOverride: FuelDietFilter = 'Auto',
+  dateKey: string = getTodayDateStr()
 ): FoodItem[] {
   const diet = (
     dietOverride !== 'Auto' ? dietOverride : profile?.dietaryPreference || 'Balanced'
@@ -281,7 +282,7 @@ export function getFuelMealOptions(
   const goal = profile?.primaryGoal || 'General fitness';
   const scoreFood = (f: FoodItem): number => {
     let score = 0;
-    if (favoriteSet.has(f.id)) score += 45;
+    if (favoriteSet.has(f.id)) score += 100;
     if (likedSet.has(f.id)) score += 20;
     // Prefer composed balanced meals over raw single ingredients in top suggestions
     if (f.category === 'Indian Staple' || f.category === 'High-Protein') score += 12;
@@ -309,14 +310,30 @@ export function getFuelMealOptions(
     return score;
   };
 
-  return [...pool].sort((a, b) => scoreFood(b) - scoreFood(a));
+  const baseRanked = [...pool].sort((a, b) => scoreFood(b) - scoreFood(a));
+  const favorites = baseRanked.filter((f) => favoriteSet.has(f.id));
+  const nonFavorites = baseRanked.filter((f) => !favoriteSet.has(f.id));
+  if (nonFavorites.length <= 1) {
+    return [...favorites, ...nonFavorites];
+  }
+
+  // Rotate top compatible composed meals cleanly by calendar day so users see fresh daily variety
+  const topSliceCount = Math.min(5, nonFavorites.length);
+  const parsedDay = Date.parse(`${dateKey}T00:00:00Z`);
+  const dayNumber = Number.isFinite(parsedDay) ? Math.floor(parsedDay / 86400000) : 0;
+  const shift = ((dayNumber % topSliceCount) + topSliceCount) % topSliceCount;
+  const topSlice = nonFavorites.slice(0, topSliceCount);
+  const rotatedTop = [...topSlice.slice(shift), ...topSlice.slice(0, shift)];
+
+  return [...favorites, ...rotatedTop, ...nonFavorites.slice(topSliceCount)];
 }
 
 export function getDailyFuelSuggestion(
   profile: UserProfile,
   extraPrefs?: Partial<ExtraUserPrefs>,
   mealIndex = 0,
-  dietOverride: FuelDietFilter = 'Auto'
+  dietOverride: FuelDietFilter = 'Auto',
+  portionMultiplier = 1
 ): DailyFuelSuggestion {
   const hasMacros = hasCompleteMacroProfile(profile);
   const targets = hasMacros ? calculateNutritionTargets(profile) : null;
@@ -325,6 +342,14 @@ export function getDailyFuelSuggestion(
     .split(/[,;/]+/)
     .map((s) => s.trim())
     .filter(Boolean);
+
+  const effectiveDiet = (
+    dietOverride && dietOverride !== 'Auto'
+      ? dietOverride
+      : profile?.dietaryPreference || 'Balanced'
+  ).toLowerCase();
+  const isVegan = effectiveDiet.includes('vegan');
+  const isJain = effectiveDiet.includes('jain');
 
   const ranked = getFuelMealOptions(profile, extraPrefs, dietOverride);
   if (ranked.length === 0) {
@@ -346,11 +371,25 @@ export function getDailyFuelSuggestion(
   const preferred = ranked[safeIdx];
 
   const hasDairyAllergy = allergyTokens.some((t) => ['dairy', 'milk', 'lactose', 'curd', 'paneer'].includes(t));
-  const limitOrSwapTip = hasDairyAllergy
-    ? 'Swap tip: pair dal, soya, or pesarattu with lemon and rice instead of dairy for clean protein.'
-    : profile?.primaryGoal === 'Lose body fat'
-      ? 'Keep added oil/ghee to 1 tsp and fill half your plate with high-fiber vegetables.'
-      : 'Swap sugary tea snacks or fried pakoras for roasted chana, sprouts chaat, or curd.';
+  const hasSoyAllergy = allergyTokens.some((t) => ['soy', 'soya'].includes(t));
+
+  let limitOrSwapTip: string;
+  if (isVegan || hasDairyAllergy) {
+    limitOrSwapTip = hasSoyAllergy
+      ? 'Plant-only tip: swap fried tea snacks for roasted chana, green moong sprouts chaat, or pesarattu for clean dairy-free protein.'
+      : 'Plant-only tip: swap sugary snacks or fried pakoras for roasted chana, sprouts chaat, tofu, or soya chunks (100% dairy-free).';
+  } else if (isJain) {
+    limitOrSwapTip =
+      'Jain-safe tip: swap fried snacks for roasted chana, sprouted moong chaat, makhana, or plain curd (no onion, garlic, or root vegetables).';
+  } else if (profile?.primaryGoal === 'Lose body fat') {
+    limitOrSwapTip =
+      'Keep added cooking oil to 1 tsp and fill half your plate with high-fiber vegetables.';
+  } else {
+    limitOrSwapTip =
+      'Swap sugary tea snacks or fried pakoras for roasted chana, sprouts chaat, or curd.';
+  }
+
+  const safeMult = Number.isFinite(portionMultiplier) && portionMultiplier > 0 ? portionMultiplier : 1;
 
   return {
     hasMacroTargets: hasMacros,
@@ -358,10 +397,10 @@ export function getDailyFuelSuggestion(
     foodId: preferred.id,
     mealName: preferred.name,
     servingLabel: preferred.servingSize,
-    proteinG: Math.round(preferred.proteinG),
-    carbsG: Math.round(preferred.carbsG),
-    fatsG: Math.round(preferred.fatsG),
-    calories: Math.round(preferred.calories),
+    proteinG: Math.round(preferred.proteinG * safeMult),
+    carbsG: Math.round(preferred.carbsG * safeMult),
+    fatsG: Math.round(preferred.fatsG * safeMult),
+    calories: Math.round(preferred.calories * safeMult),
     dietNote: preferred.notes,
     limitOrSwapTip,
   };
@@ -386,41 +425,74 @@ export function getFuelSwapSuggestions(
 ): FuelSwapOption[] {
   const ranked = getFuelMealOptions(profile, extraPrefs, dietOverride);
   if (ranked.length <= 1) return [];
-  const currentFood = ranked.find((f) => f.id === currentFoodId) || ranked[0];
-  const currentKcal = Math.round(currentFood.calories * portionMultiplier);
-  const currentProt = Math.round(currentFood.proteinG * portionMultiplier * 10) / 10;
+  const currentIdx = Math.max(
+    0,
+    ranked.findIndex((f) => f.id === currentFoodId)
+  );
+  const currentFood = ranked[currentIdx] || ranked[0];
+  const safeMult = Number.isFinite(portionMultiplier) && portionMultiplier > 0 ? portionMultiplier : 1;
+  const currentKcal = Math.round(currentFood.calories * safeMult);
+  const currentProt = Math.round(currentFood.proteinG * safeMult);
 
-  return ranked
-    .map((food, optionIndex) => ({ food, optionIndex }))
-    .filter(({ food }) => food.id !== currentFood.id)
-    .slice(0, 3)
-    .map(({ food, optionIndex }) => {
-      const calories = Math.round(food.calories * portionMultiplier);
-      const proteinG = Math.round(food.proteinG * portionMultiplier * 10) / 10;
-      const caloriesDelta = calories - currentKcal;
-      const proteinDeltaG = Math.round((proteinG - currentProt) * 10) / 10;
+  // Build rotated pool starting after currentIdx so cycling "Next Meal" rotates swaps instead of repeating top 3
+  const rotated: Array<{ food: FoodItem; optionIndex: number }> = [];
+  for (let offset = 1; offset < ranked.length; offset++) {
+    const optionIndex = (currentIdx + offset) % ranked.length;
+    rotated.push({ food: ranked[optionIndex], optionIndex });
+  }
 
-      let reason = 'Balanced macro swap';
-      if (proteinDeltaG >= 4) {
-        reason = `+${Math.round(proteinDeltaG)}g protein swap`;
-      } else if (caloriesDelta <= -60) {
-        reason = `Lighter (-${Math.abs(caloriesDelta)} kcal)`;
-      } else if (food.vegan && !currentFood.vegan) {
-        reason = 'Dairy-free vegan swap';
-      } else if (food.jain) {
-        reason = 'Jain-compatible swap';
-      }
+  const pickedIds = new Set<string>();
+  const chosen: Array<{ food: FoodItem; optionIndex: number }> = [];
 
-      return {
-        food,
-        optionIndex,
-        calories,
-        proteinG,
-        caloriesDelta,
-        proteinDeltaG,
-        reason,
-      };
-    });
+  const highProtCandidate = rotated.find(({ food }) => food.proteinG > currentFood.proteinG + 2);
+  if (highProtCandidate) {
+    pickedIds.add(highProtCandidate.food.id);
+    chosen.push(highProtCandidate);
+  }
+
+  const lighterCandidate = rotated.find(
+    ({ food }) => !pickedIds.has(food.id) && food.calories <= currentFood.calories - 50
+  );
+  if (lighterCandidate) {
+    pickedIds.add(lighterCandidate.food.id);
+    chosen.push(lighterCandidate);
+  }
+
+  for (const cand of rotated) {
+    if (chosen.length >= 3) break;
+    if (!pickedIds.has(cand.food.id)) {
+      pickedIds.add(cand.food.id);
+      chosen.push(cand);
+    }
+  }
+
+  return chosen.slice(0, 3).map(({ food, optionIndex }) => {
+    const calories = Math.round(food.calories * safeMult);
+    const proteinG = Math.round(food.proteinG * safeMult);
+    const caloriesDelta = calories - currentKcal;
+    const proteinDeltaG = proteinG - currentProt;
+
+    let reason = 'Balanced macro swap';
+    if (proteinDeltaG >= 4) {
+      reason = `+${proteinDeltaG}g protein swap`;
+    } else if (caloriesDelta <= -50) {
+      reason = `Lighter (-${Math.abs(caloriesDelta)} kcal)`;
+    } else if (food.vegan && !currentFood.vegan) {
+      reason = 'Dairy-free vegan swap';
+    } else if (food.jain) {
+      reason = 'Jain-compatible swap';
+    }
+
+    return {
+      food,
+      optionIndex,
+      calories,
+      proteinG,
+      caloriesDelta,
+      proteinDeltaG,
+      reason,
+    };
+  });
 }
 
 export interface RecentlyTrainedMuscleSummary {
@@ -505,6 +577,13 @@ export function isZeroEquipmentExercise(ex: Exercise): boolean {
   return ex.equipment.some((e) => e === 'Bodyweight' || e === 'No equipment');
 }
 
+function parseEquipmentList(raw: string | undefined): string[] {
+  return (raw || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 export function matchesEquipmentRequirements(
   ex: Exercise,
   selectedEquipment: string[],
@@ -522,8 +601,26 @@ export function matchesEquipmentRequirements(
   if (safeSelected.length === 0) return true;
   const eqSet = new Set(safeSelected);
   if (isZeroEquipmentExercise(ex)) return true;
-  // Require ALL non-trivial equipment items listed on the exercise to be available
-  return ex.equipment.every((reqItem) => eqSet.has(reqItem) || reqItem === 'Bodyweight' || reqItem === 'No equipment');
+  // Require ALL non-trivial equipment items listed on the base exercise OR on any variation to be available
+  const baseMatch = ex.equipment.every(
+    (reqItem) => eqSet.has(reqItem) || reqItem === 'Bodyweight' || reqItem === 'No equipment'
+  );
+  if (baseMatch) return true;
+  if (Array.isArray(ex.variations) && ex.variations.length > 0) {
+    return ex.variations.some((v) => {
+      const items = parseEquipmentList(v.equipment);
+      if (items.length === 0) return false;
+      return items.every(
+        (reqItem) => eqSet.has(reqItem) || reqItem === 'Bodyweight' || reqItem === 'No equipment'
+      );
+    });
+  }
+  return false;
+}
+
+function sameMovementFamily(a: Exercise, b: Exercise): boolean {
+  if (a.id === b.id) return true;
+  return Boolean(a.variationFamily && b.variationFamily && a.variationFamily === b.variationFamily);
 }
 
 export function computeMuscleRecovery(
@@ -563,12 +660,9 @@ export function computeMuscleRecovery(
     } else if (soreness === 1 || (hours !== null && hours < 48)) {
       status = 'Recovering';
       readinessPct = 78;
-    } else if (hours === null && safeWorkouts.length === 0) {
+    } else if (hours === null) {
       status = 'Insufficient Data';
       readinessPct = null;
-    } else if (hours === null) {
-      status = 'Ready';
-      readinessPct = 95;
     } else {
       status = 'Ready';
       readinessPct = hours >= 72 ? 98 : 90;
@@ -715,8 +809,12 @@ export function generateSmartDailyWorkout(
   const selected: Exercise[] = [];
   for (const part of focusBodyParts) {
     if (selected.length >= countTarget) break;
-    const match = orderedPool.find((ex) => ex.bodyPart === part && !selected.some((s) => s.id === ex.id));
+    const match = orderedPool.find((ex) => ex.bodyPart === part && !selected.some((s) => sameMovementFamily(s, ex)));
     if (match) selected.push(match);
+  }
+  for (const ex of orderedPool) {
+    if (selected.length >= countTarget) break;
+    if (!selected.some((s) => sameMovementFamily(s, ex))) selected.push(ex);
   }
   for (const ex of orderedPool) {
     if (selected.length >= countTarget) break;
@@ -793,6 +891,10 @@ export function buildGoalWorkoutPlan(params: {
     });
     const source = primary.length >= count ? primary : primary.concat(backup);
     const unique: Exercise[] = [];
+    for (const ex of source) {
+      if (unique.length >= count) break;
+      if (!unique.some((u) => sameMovementFamily(u, ex))) unique.push(ex);
+    }
     for (const ex of source) {
       if (unique.length >= count) break;
       if (!unique.some((u) => u.id === ex.id)) unique.push(ex);
@@ -1057,18 +1159,22 @@ export function generateQuickDurationWorkout(params: {
     ];
     for (const slotPredicate of fullBodySlots) {
       if (picked.length >= targetCount) break;
-      const match = source.find((ex) => slotPredicate(ex) && !picked.some((p) => p.id === ex.id));
+      const match = source.find((ex) => slotPredicate(ex) && !picked.some((p) => sameMovementFamily(p, ex)));
       if (match) picked.push(match);
     }
   } else {
     const seenMuscles = new Set<string>();
     for (const ex of source) {
       if (picked.length >= targetCount) break;
-      if (!seenMuscles.has(ex.targetMuscle)) {
+      if (!seenMuscles.has(ex.targetMuscle) && !picked.some((p) => sameMovementFamily(p, ex))) {
         picked.push(ex);
         seenMuscles.add(ex.targetMuscle);
       }
     }
+  }
+  for (const ex of source) {
+    if (picked.length >= targetCount) break;
+    if (!picked.some((p) => sameMovementFamily(p, ex))) picked.push(ex);
   }
   for (const ex of source) {
     if (picked.length >= targetCount) break;
@@ -1221,22 +1327,21 @@ export function buildOfflineDatabaseCoachResponse(
 
   if (wantsMeal) {
     const targets = calculateNutritionTargets(profile);
-    const isVeg =
-      (profile.dietaryPreference || '').toLowerCase().includes('veg') &&
-      !(profile.dietaryPreference || '').toLowerCase().includes('non');
-    const meals = FOOD_DATABASE.filter((f) => (!isVeg || f.dietType === 'Vegetarian') && f.proteinG >= 6).slice(0, 4);
+    const compatible = getFuelMealOptions(profile, undefined, 'Auto');
+    const highProtein = compatible.filter((f) => f.proteinG >= 6);
+    const meals = (highProtein.length >= 2 ? highProtein : compatible).slice(0, 4);
 
     return {
       role: 'assistant',
-      content: `Database Nutrition Reference (Offline Fallback — AI Coach Unavailable):\nBased on your ${profile.primaryGoal.toLowerCase()} target, aim for ~${targets.proteinG}g protein and ~${targets.calories} kcal/day across whole-food meals below.`,
+      content: `Database Nutrition Reference (Offline Fallback — AI Coach Unavailable):\nBased on your ${profile.primaryGoal.toLowerCase()} target and ${profile.dietaryPreference || 'balanced'} preference, aim for ~${targets.proteinG}g protein and ~${targets.calories} kcal/day across whole-food meals below.`,
       mealPlan: meals.map((m, idx) => ({
         mealType: ['Breakfast', 'Lunch', 'Post-Workout', 'Dinner'][idx] || 'Meal',
         dishName: m.name,
         portionDescription: m.servingSize,
-        estimatedCalories: m.calories,
-        estimatedProteinG: m.proteinG,
-        estimatedCarbsG: m.carbsG,
-        estimatedFatsG: m.fatsG,
+        estimatedCalories: Math.round(m.calories),
+        estimatedProteinG: Math.round(m.proteinG),
+        estimatedCarbsG: Math.round(m.carbsG),
+        estimatedFatsG: Math.round(m.fatsG),
         swapOption: m.notes,
       })),
       hydrationTip: `Target ~${(targets.waterMl / 1000).toFixed(1)}L water daily.`,
@@ -1246,11 +1351,22 @@ export function buildOfflineDatabaseCoachResponse(
   const wantsAbs = lower.includes('abs') || lower.includes('core') || lower.includes('belly');
   const isHome = profile.trainingLocation === 'Home' || lower.includes('home') || lower.includes('no equipment');
   const minutes: 10 | 20 | 30 | 45 | 60 = lower.includes('10') ? 10 : lower.includes('20') ? 20 : lower.includes('45') ? 45 : 30;
-  const safeEquipment = Array.isArray(equipment) && equipment.length > 0 ? equipment : ['Bodyweight'];
+  const safeEquipment = isHome
+    ? Array.isArray(equipment) && equipment.length > 0
+      ? equipment
+      : ['Bodyweight']
+    : Array.isArray(equipment) && equipment.length > 0
+      ? equipment
+      : [];
 
   let chosen: Exercise[] = [];
   if (wantsAbs) {
-    chosen = EXERCISES.filter((e) => e.bodyPart === 'Abs' || e.targetMuscle === 'abs').slice(0, 4);
+    const abPool = EXERCISES.filter(
+      (e) =>
+        (e.bodyPart === 'Abs' || e.targetMuscle === 'abs' || e.targetMuscle === 'obliques') &&
+        matchesEquipmentRequirements(e, safeEquipment, isHome ? 'Home' : 'Gym')
+    );
+    chosen = (abPool.length > 0 ? abPool : EXERCISES.filter((e) => e.bodyPart === 'Abs' && e.equipment.includes('Bodyweight'))).slice(0, 4);
   } else {
     const quick = generateQuickDurationWorkout({
       minutes,
@@ -1458,12 +1574,14 @@ export function computeCoachArenaInsight(params: {
   }
   const recovering = recoveryEntries.filter((r) => r.status === 'Recovering' || r.status === 'Consider Rest');
   const readyPrimary = recoveryEntries.find((r) => r.status === 'Ready');
-  if (recovering.length > 0 && readyPrimary) {
+  const untrainedPrimary = recoveryEntries.find((r) => r.status === 'Insufficient Data');
+  const nextFocus = readyPrimary || untrainedPrimary;
+  if (recovering.length > 0 && nextFocus) {
     return {
-      headline: `Shift focus to ${readyPrimary.name.split('(')[0].trim()}`,
+      headline: `Shift focus to ${nextFocus.name.split('(')[0].trim()}`,
       body: `${recovering[0].name.split('(')[0].trim()} is still recovering from recent sets. Training fresh muscles protects output and recovery.`,
-      ctaLabel: `Train ${readyPrimary.name.split('(')[0].trim()}`,
-      targetMuscle: readyPrimary.muscleId,
+      ctaLabel: `Train ${nextFocus.name.split('(')[0].trim()}`,
+      targetMuscle: nextFocus.muscleId,
     };
   }
   return {

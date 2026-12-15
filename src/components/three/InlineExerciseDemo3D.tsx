@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ExerciseAnimationKey, MuscleId } from '../../types/gym';
 import { AthleticRig, buildAthleticHumanRig } from './buildAthleticHumanRig';
 import { applyExercisePose, MovementPhase } from './exerciseKinematics';
+import { ExerciseFallbackSvg2D } from './AnatomyFallback2D';
 import { Pause, Play } from 'lucide-react';
 
 interface SharedStageEngine {
@@ -20,7 +21,7 @@ interface SharedStageEngine {
 }
 
 let sharedEngine: SharedStageEngine | null = null;
-let sharedEngineFailed = false;
+let sharedEngineRetryAfter = 0;
 
 interface CardRenderJob {
   canvas: HTMLCanvasElement;
@@ -57,78 +58,127 @@ function detectSoftwareWebGL(): boolean {
 
 export function getExerciseCameraSpec(key: ExerciseAnimationKey) {
   // Close front-3/4 framing for hand gripper / forearm exercises
-  if (key === 'hand_gripper' || key === 'wrist_curl') {
-    return { baseAngle: 0.42, sway: 0.16, camY: 1.32, lookY: 1.12, dist: 1.95 };
+  if (key === 'hand_gripper' || key === 'wrist_curl' || key === 'concentration_curl') {
+    return { baseAngle: 0.44, sway: 0.16, camY: 1.24, lookY: 0.96, dist: 2.05 };
   }
 
-  // Side-3/4 view for floor, bench, and horizontal moves (full body visible)
+  // Side-3/4 view for floor, bench, machine leg curl/ext, and horizontal moves (full body visible)
   if (
     key === 'bench_press' ||
+    key === 'flat_db_press' ||
     key === 'incline_db_press' ||
+    key === 'incline_barbell_press' ||
     key === 'floor_press' ||
+    key === 'db_chest_fly' ||
     key === 'skull_crusher' ||
     key === 'pushup' ||
+    key === 'incline_pushup' ||
+    key === 'decline_pushup' ||
     key === 'close_pushup' ||
     key === 'pike_pushup' ||
+    key === 'hindu_pushup' ||
+    key === 'bench_dip' ||
     key === 'plank' ||
+    key === 'side_plank' ||
+    key === 'mountain_climber' ||
+    key === 'shoulder_tap' ||
+    key === 'bird_dog' ||
+    key === 'cat_cow' ||
     key === 'crunch' ||
+    key === 'bicycle_crunch' ||
     key === 'lying_leg_raise' ||
+    key === 'dead_bug' ||
+    key === 'hollow_hold' ||
+    key === 'thoracic_rotation' ||
     key === 'hip_thrust' ||
     key === 'glute_bridge' ||
-    key === 'prone_y_row'
+    key === 'single_leg_bridge' ||
+    key === 'leg_extension' ||
+    key === 'leg_curl' ||
+    key === 'prone_y_row' ||
+    key === 'worlds_greatest_stretch'
   ) {
-    return { baseAngle: 1.24, sway: 0.12, camY: 0.84, lookY: 0.34, dist: 2.68 };
+    return { baseAngle: 1.24, sway: 0.12, camY: 0.86, lookY: 0.36, dist: 2.68 };
   }
 
-  // Rear-3/4 view so back / lats / rear delts / rows are clearly visible
+  // Tall rear-3/4 view for hanging pull-up / dead hang so bar, hands, head, and feet all fit cleanly
+  if (key === 'pullup' || key === 'dead_hang') {
+    return { baseAngle: 2.35, sway: 0.16, camY: 1.54, lookY: 1.24, dist: 3.45 };
+  }
+
+  // Rear-3/4 view so back / lats / rear delts / rows / kickbacks are clearly visible
   if (
     key === 'lat_pulldown' ||
-    key === 'pullup' ||
+    key === 'straight_arm_pulldown' ||
     key === 'rear_delt_fly' ||
     key === 'barbell_row' ||
+    key === 'single_arm_db_row' ||
     key === 'seated_cable_row' ||
-    key === 'resistance_band_row'
+    key === 'resistance_band_row' ||
+    key === 'tricep_kickback'
   ) {
-    return { baseAngle: 2.35, sway: 0.18, camY: 1.38, lookY: 0.9, dist: 2.65 };
+    return { baseAngle: 2.35, sway: 0.18, camY: 1.38, lookY: 0.96, dist: 2.75 };
   }
 
-  // Taller framing for pull-up bar leg raises
-  if (key === 'hanging_leg_raise') {
-    return { baseAngle: 1.05, sway: 0.14, camY: 1.42, lookY: 1.15, dist: 3.05 };
+  // Taller framing for pull-up bar leg raises & overhead cable triceps
+  if (key === 'hanging_leg_raise' || key === 'cable_overhead_tricep' || key === 'cable_crunch') {
+    return { baseAngle: 1.05, sway: 0.14, camY: 1.44, lookY: 1.15, dist: 3.05 };
   }
 
-  // Side-front 3/4 view for squats, hinges, lunges, kettlebell swings
+  // Side-front 3/4 view for squats, hinges, lunges, kettlebell swings, step-ups, leg press
   if (
     key === 'back_squat' ||
+    key === 'front_squat' ||
     key === 'goblet_squat' ||
+    key === 'jump_squat' ||
     key === 'leg_press' ||
+    key === 'leg_press_calf_raise' ||
     key === 'deadlift' ||
+    key === 'sumo_deadlift' ||
     key === 'romanian_deadlift' ||
+    key === 'standing_hamstring_stretch' ||
     key === 'lunges' ||
+    key === 'bulgarian_split_squat' ||
+    key === 'step_up' ||
+    key === 'goblet_lunge' ||
     key === 'kettlebell_swing' ||
-    key === 'calf_raise'
+    key === 'thruster' ||
+    key === 'burpee' ||
+    key === 'calf_raise' ||
+    key === 'chest_press_machine' ||
+    key === 'incline_db_curl'
   ) {
-    return { baseAngle: 1.02, sway: 0.16, camY: 1.16, lookY: 0.84, dist: 2.62 };
+    return { baseAngle: 1.02, sway: 0.16, camY: 1.18, lookY: 0.92, dist: 2.82 };
   }
 
-  // Crisp front-3/4 view for curls, lateral raises, shoulder press, cable fly, russian twist
-  return { baseAngle: 0.48, sway: 0.18, camY: 1.24, lookY: 0.90, dist: 2.72 };
+  // Crisp front-3/4 view for curls, lateral/front raises, shoulder press, cable fly, woodchopper, high knees, jumping jacks
+  return { baseAngle: 0.48, sway: 0.18, camY: 1.24, lookY: 0.9, dist: 2.72 };
 }
 
 function getSharedEngine(): SharedStageEngine | null {
-  if (sharedEngineFailed) return null;
   if (sharedEngine) return sharedEngine;
+  if (Date.now() < sharedEngineRetryAfter) return null;
 
   const isSoftwareGl = detectSoftwareWebGL();
   const canvasW = isSoftwareGl ? 300 : 400;
   const canvasH = isSoftwareGl ? 220 : 280;
 
   try {
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      powerPreference: 'high-performance',
-      preserveDrawingBuffer: true,
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+        preserveDrawingBuffer: true,
+      });
+    } catch {
+      renderer = new THREE.WebGLRenderer({
+        antialias: false,
+        powerPreference: 'default',
+        preserveDrawingBuffer: true,
+        failIfMajorPerformanceCaveat: false,
+      });
+    }
     renderer.setSize(canvasW, canvasH, false);
     renderer.setPixelRatio(1);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -182,6 +232,18 @@ function getSharedEngine(): SharedStageEngine | null {
 
     const camera = new THREE.PerspectiveCamera(40, canvasW / canvasH, 0.1, 40);
 
+    renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      if (sharedEngine && sharedEngine.renderer === renderer) {
+        sharedEngine.rigDark.dispose();
+        sharedEngine.rigLight.dispose();
+        sharedEngine.floorMat.dispose();
+        sharedEngine.ringMat.dispose();
+        sharedEngine = null;
+      }
+      sharedEngineRetryAfter = Date.now() + 2500;
+    });
+
     sharedEngine = {
       renderer,
       scene,
@@ -196,7 +258,7 @@ function getSharedEngine(): SharedStageEngine | null {
     };
     return sharedEngine;
   } catch {
-    sharedEngineFailed = true;
+    sharedEngineRetryAfter = Date.now() + 4000;
     return null;
   }
 }
@@ -369,12 +431,14 @@ export const InlineExerciseDemo3D: React.FC<InlineExerciseDemo3DProps> = ({
         className={`relative ${heightClass} rounded-xl overflow-hidden bg-[#F4F7FA] dark:bg-[#0B0F17] border border-black/[0.06] dark:border-white/[0.08]`}
       >
         {fallback ? (
-          <div className="w-full h-full flex flex-col items-center justify-center p-2 text-center">
-            <div className="text-[11px] font-bold text-[#E11D48]">3D Demo</div>
-            <div className="text-[10px] text-[#475569] dark:text-[#94A3B8] mt-0.5 line-clamp-2">
-              {visualCue || 'Control form'}
-            </div>
-          </div>
+          <ExerciseFallbackSvg2D
+            exerciseName={animationKey.replace(/_/g, ' ')}
+            animationKey={animationKey}
+            targetMuscle={targetMuscle}
+            movementCue={visualCue}
+            theme={theme}
+            compact={true}
+          />
         ) : (
           <canvas
             ref={canvasRef}

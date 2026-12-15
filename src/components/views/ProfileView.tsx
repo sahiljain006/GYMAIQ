@@ -405,17 +405,24 @@ export const ProfileView: React.FC = () => {
       const prefLower = (profile.dietaryPreference || '').toLowerCase();
       const mappedDietType = prefLower.includes('vegan')
         ? 'Vegan'
-        : prefLower.includes('jain') || (prefLower.includes('veg') && !prefLower.includes('non'))
-          ? 'Vegetarian'
-          : 'Balanced';
+        : prefLower.includes('jain')
+          ? 'Jain'
+          : prefLower.includes('non')
+            ? 'Non-Vegetarian'
+            : prefLower.includes('egg')
+              ? 'Eggetarian'
+              : prefLower.includes('veg')
+                ? 'Vegetarian'
+                : 'Balanced';
       const jainNote = prefLower.includes('jain') ? ' (Strict Jain: no onion, garlic, or root vegetables)' : '';
+      const veganNote = prefLower.includes('vegan') ? ' (Strict Vegan: 100% plant-based, zero dairy/curd/paneer/ghee/milk/eggs/honey/meat)' : '';
       const res = await requestAiMealPlan({
         dietType: mappedDietType,
         budgetMode: true,
         calorieTarget: targets?.calories ?? 2200,
         proteinTargetG: targets?.proteinG ?? 120,
         allergies: profile.allergies,
-        query: `Daily meal plan for ${profile.primaryGoal}${jainNote}`,
+        query: `Daily meal plan for ${profile.primaryGoal}${jainNote}${veganNote}`,
       });
       setAiMealPlan({
         summary: res.summary || 'Custom daily nutrition targets',

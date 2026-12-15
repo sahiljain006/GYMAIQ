@@ -98,6 +98,8 @@ export const TodayView: React.FC = () => {
     setArenaSelectedMuscle,
     trainLocation,
     scannedEquipment,
+    activeSection,
+    inspectedExercise,
     startQuickWorkout,
     setActiveSection,
     setTrainSubMode,
@@ -221,8 +223,8 @@ export const TodayView: React.FC = () => {
     [profile, extraPrefs, fuelDietFilter]
   );
   const fuelSuggestion = useMemo(
-    () => getDailyFuelSuggestion(profile, extraPrefs, mealSwapIndex, fuelDietFilter),
-    [profile, extraPrefs, mealSwapIndex, fuelDietFilter]
+    () => getDailyFuelSuggestion(profile, extraPrefs, mealSwapIndex, fuelDietFilter, portionMultiplier),
+    [profile, extraPrefs, mealSwapIndex, fuelDietFilter, portionMultiplier]
   );
   const swapSuggestions = useMemo(
     () =>
@@ -362,10 +364,10 @@ export const TodayView: React.FC = () => {
     }
   };
 
-  const scaledCalories = Math.round(fuelSuggestion.calories * portionMultiplier);
-  const scaledProteinG = Math.round(fuelSuggestion.proteinG * portionMultiplier * 10) / 10;
-  const scaledCarbsG = Math.round(fuelSuggestion.carbsG * portionMultiplier * 10) / 10;
-  const scaledFatsG = Math.round(fuelSuggestion.fatsG * portionMultiplier * 10) / 10;
+  const scaledCalories = fuelSuggestion.calories;
+  const scaledProteinG = fuelSuggestion.proteinG;
+  const scaledCarbsG = fuelSuggestion.carbsG;
+  const scaledFatsG = fuelSuggestion.fatsG;
   const scaledServingLabel =
     portionMultiplier === 1
       ? fuelSuggestion.servingLabel
@@ -467,6 +469,7 @@ export const TodayView: React.FC = () => {
             <div className="w-full h-[250px] sm:h-[360px] lg:h-[400px]">
               <AnatomyViewer3D
                 heroMode={true}
+                active={activeSection === 'today' && !inspectedExercise}
                 theme={theme === 'light' ? 'light' : 'dark'}
                 selectedMuscle={arenaSelectedMuscle}
                 onSelectMuscle={handleSelect3DMesh}
